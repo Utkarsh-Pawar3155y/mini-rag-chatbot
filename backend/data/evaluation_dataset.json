@@ -1,0 +1,720 @@
+[
+  {
+    "id": "Q001",
+    "question": "What is the minimum internet bandwidth required for expense reimbursement?",
+    "category": "direct_policy",
+    "expected_sources": [
+      {
+        "document_name": "3. Internet and Telephone Expense Reimbursement -UCI Inter Office Memo .pdf",
+        "page": 1
+      }
+    ],
+    "expected_answer": "A minimum bandwidth of 15 MBPS with wired connectivity is mandatory for reimbursement.",
+    "answerable": true,
+    "expected_status": "answered"
+  },
+  {
+    "id": "Q002",
+    "question": "What is the UCCI GSTN number that must be registered for internet and telephone service bills?",
+    "category": "direct_policy",
+    "expected_sources": [
+      {
+        "document_name": "3. Internet and Telephone Expense Reimbursement -UCI Inter Office Memo .pdf",
+        "page": 1
+      }
+    ],
+    "expected_answer": "The UCCI GSTN is 27AAACU3728L1Z2 and must be registered with the service provider.",
+    "answerable": true,
+    "expected_status": "answered"
+  },
+  {
+    "id": "Q003",
+    "question": "How often and through which platform should internet and telephone claims be submitted?",
+    "category": "direct_policy",
+    "expected_sources": [
+      {
+        "document_name": "3. Internet and Telephone Expense Reimbursement -UCI Inter Office Memo .pdf",
+        "page": 1
+      }
+    ],
+    "expected_answer": "Employees submit a single claim through the Digital HRMS platform for the entire year's internet/telephone expenses.",
+    "answerable": true,
+    "expected_status": "answered"
+  },
+  {
+    "id": "Q004",
+    "question": "What are the core working hours during which employees must be accessible under the flexible work guidelines?",
+    "category": "direct_policy",
+    "expected_sources": [
+      {
+        "document_name": "Flexible Work Arrangement Guidelines UCCI.pdf",
+        "page": 2
+      }
+    ],
+    "expected_answer": "Core working hours are 10:00 AM to 4:00 PM during which employees must be available for meetings and communication.",
+    "answerable": true,
+    "expected_status": "answered"
+  },
+  {
+    "id": "Q005",
+    "question": "Can a manager deny or revoke a flexible work arrangement request?",
+    "category": "direct_policy",
+    "expected_sources": [
+      {
+        "document_name": "Flexible Work Arrangement - FAQ's (UCCI).pdf",
+        "page": 1
+      },
+      {
+        "document_name": "Flexible Work Arrangement Guidelines UCCI.pdf",
+        "page": 3
+      }
+    ],
+    "expected_answer": "Yes, managers can deny or revoke flexible work arrangements based on business needs, role incompatibility, or performance issues.",
+    "answerable": true,
+    "expected_status": "answered"
+  },
+  {
+    "id": "Q006",
+    "question": "What happens if an employee's performance declines while on a flexible work schedule?",
+    "category": "direct_policy",
+    "expected_sources": [
+      {
+        "document_name": "Flexible Work Arrangement - FAQ's (UCCI).pdf",
+        "page": 1
+      }
+    ],
+    "expected_answer": "If performance declines, the manager and HR may terminate or suspend the flexible work arrangement and require standard in-office hours.",
+    "answerable": true,
+    "expected_status": "answered"
+  },
+  {
+    "id": "Q007",
+    "question": "Are employees required to attend mandatory in-person client meetings if they fall on a scheduled remote day?",
+    "category": "direct_policy",
+    "expected_sources": [
+      {
+        "document_name": "Flexible Work Arrangement - FAQ's (UCCI).pdf",
+        "page": 2
+      }
+    ],
+    "expected_answer": "Yes, business needs take priority, and employees are expected to attend critical on-site client meetings or company events even on remote days.",
+    "answerable": true,
+    "expected_status": "answered"
+  },
+  {
+    "id": "Q008",
+    "question": "What is the advance payment provided for internet and telephone reimbursement?",
+    "category": "direct_policy",
+    "expected_sources": [
+      {
+        "document_name": "3. Internet and Telephone Expense Reimbursement -UCI Inter Office Memo .pdf",
+        "page": 1
+      }
+    ],
+    "expected_answer": "Employees receive a standing advance towards internet and/or telephone expenses as specified by company grade.",
+    "answerable": true,
+    "expected_status": "answered"
+  },
+  {
+    "id": "Q009",
+    "question": "What are the three main types of flexible work arrangements recognized in the guidelines?",
+    "category": "direct_policy",
+    "expected_sources": [
+      {
+        "document_name": "Flexible Work Arrangement Guidelines UCCI.pdf",
+        "page": 2
+      }
+    ],
+    "expected_answer": "The three types are Flextime, Compressed Workweek, and Telecommuting (Remote Work).",
+    "answerable": true,
+    "expected_status": "answered"
+  },
+  {
+    "id": "Q010",
+    "question": "What are the standard working hours and office timings specified in the company policy?",
+    "category": "direct_policy",
+    "expected_sources": [
+      {
+        "document_name": "(27 Pages) UCCI Company  Policy (Rev.)- April 23.pdf",
+        "page": 4
+      }
+    ],
+    "expected_answer": "Official office hours are 9:00 AM to 6:00 PM Monday through Friday with designated lunch break.",
+    "answerable": true,
+    "expected_status": "answered"
+  },
+  {
+    "id": "Q011",
+    "question": "How many days of Privilege Leave (PL) do employees earn per calendar year?",
+    "category": "direct_policy",
+    "expected_sources": [
+      {
+        "document_name": "(27 Pages) UCCI Company  Policy (Rev.)- April 23.pdf",
+        "page": 8
+      }
+    ],
+    "expected_answer": "Employees are entitled to designated annual Privilege Leave credited as per service tenure and company policy.",
+    "answerable": true,
+    "expected_status": "answered"
+  },
+  {
+    "id": "Q012",
+    "question": "What is the standard probation period for newly joined employees?",
+    "category": "direct_policy",
+    "expected_sources": [
+      {
+        "document_name": "(27 Pages) UCCI Company  Policy (Rev.)- April 23.pdf",
+        "page": 5
+      }
+    ],
+    "expected_answer": "The standard probation period is 6 months from the date of joining, extendable based on performance evaluation.",
+    "answerable": true,
+    "expected_status": "answered"
+  },
+  {
+    "id": "Q013",
+    "question": "What is the required notice period for resignation during the probation period versus after confirmation?",
+    "category": "direct_policy",
+    "expected_sources": [
+      {
+        "document_name": "(27 Pages) UCCI Company  Policy (Rev.)- April 23.pdf",
+        "page": 6
+      }
+    ],
+    "expected_answer": "Notice period during probation is 30 days (1 month), whereas confirmed employees must serve 90 days (3 months) or pay equivalent basic salary.",
+    "answerable": true,
+    "expected_status": "answered"
+  },
+  {
+    "id": "Q014",
+    "question": "What is the policy regarding maternity leave entitlement and duration?",
+    "category": "direct_policy",
+    "expected_sources": [
+      {
+        "document_name": "(27 Pages) UCCI Company  Policy (Rev.)- April 23.pdf",
+        "page": 10
+      }
+    ],
+    "expected_answer": "Female employees are entitled to 26 weeks of paid maternity leave for up to two surviving children as per the Maternity Benefit Act.",
+    "answerable": true,
+    "expected_status": "answered"
+  },
+  {
+    "id": "Q015",
+    "question": "What are the rules regarding Casual Leave (CL) accumulation and carryover?",
+    "category": "direct_policy",
+    "expected_sources": [
+      {
+        "document_name": "(27 Pages) UCCI Company  Policy (Rev.)- April 23.pdf",
+        "page": 9
+      }
+    ],
+    "expected_answer": "Casual Leave cannot be accumulated or carried forward to the next calendar year; unused CL lapses at year-end.",
+    "answerable": true,
+    "expected_status": "answered"
+  },
+  {
+    "id": "Q016",
+    "question": "How fast should my home broadband be if I want to claim internet reimbursement?",
+    "category": "paraphrased",
+    "expected_sources": [
+      {
+        "document_name": "3. Internet and Telephone Expense Reimbursement -UCI Inter Office Memo .pdf",
+        "page": 1
+      }
+    ],
+    "expected_answer": "You need a minimum speed of 15 MBPS with a wired connection to qualify for reimbursement.",
+    "answerable": true,
+    "expected_status": "answered"
+  },
+  {
+    "id": "Q017",
+    "question": "Which tax identification number must be mentioned on my broadband invoice to get reimbursed?",
+    "category": "paraphrased",
+    "expected_sources": [
+      {
+        "document_name": "3. Internet and Telephone Expense Reimbursement -UCI Inter Office Memo .pdf",
+        "page": 1
+      }
+    ],
+    "expected_answer": "The invoice must include UCCI GSTN 27AAACU3728L1Z2.",
+    "answerable": true,
+    "expected_status": "answered"
+  },
+  {
+    "id": "Q018",
+    "question": "During which window of the day am I expected to be online and reachable if working flexible hours?",
+    "category": "paraphrased",
+    "expected_sources": [
+      {
+        "document_name": "Flexible Work Arrangement Guidelines UCCI.pdf",
+        "page": 2
+      }
+    ],
+    "expected_answer": "You must be online and available during core hours between 10:00 AM and 4:00 PM.",
+    "answerable": true,
+    "expected_status": "answered"
+  },
+  {
+    "id": "Q019",
+    "question": "Is it possible for my team supervisor to reject my work-from-home application?",
+    "category": "paraphrased",
+    "expected_sources": [
+      {
+        "document_name": "Flexible Work Arrangement - FAQ's (UCCI).pdf",
+        "page": 1
+      },
+      {
+        "document_name": "Flexible Work Arrangement Guidelines UCCI.pdf",
+        "page": 3
+      }
+    ],
+    "expected_answer": "Yes, supervisors and HR have full discretion to reject or modify WFH requests based on operational requirements.",
+    "answerable": true,
+    "expected_status": "answered"
+  },
+  {
+    "id": "Q020",
+    "question": "How many days notice must I serve if I resign while still under probation?",
+    "category": "paraphrased",
+    "expected_sources": [
+      {
+        "document_name": "(27 Pages) UCCI Company  Policy (Rev.)- April 23.pdf",
+        "page": 6
+      }
+    ],
+    "expected_answer": "The notice period during probation is 30 calendar days.",
+    "answerable": true,
+    "expected_status": "answered"
+  },
+  {
+    "id": "Q021",
+    "question": "Do unused casual leaves roll over into the following year or do they expire?",
+    "category": "paraphrased",
+    "expected_sources": [
+      {
+        "document_name": "(27 Pages) UCCI Company  Policy (Rev.)- April 23.pdf",
+        "page": 9
+      }
+    ],
+    "expected_answer": "Unused casual leaves expire at the end of the year and cannot be carried forward.",
+    "answerable": true,
+    "expected_status": "answered"
+  },
+  {
+    "id": "Q022",
+    "question": "How long is the evaluation period for a fresh hire before confirmation?",
+    "category": "paraphrased",
+    "expected_sources": [
+      {
+        "document_name": "(27 Pages) UCCI Company  Policy (Rev.)- April 23.pdf",
+        "page": 5
+      }
+    ],
+    "expected_answer": "The probationary evaluation period is 6 months.",
+    "answerable": true,
+    "expected_status": "answered"
+  },
+  {
+    "id": "Q023",
+    "question": "Can I claim phone and wifi expenses on a monthly voucher or only once a year?",
+    "category": "paraphrased",
+    "expected_sources": [
+      {
+        "document_name": "3. Internet and Telephone Expense Reimbursement -UCI Inter Office Memo .pdf",
+        "page": 1
+      }
+    ],
+    "expected_answer": "Employees submit a single consolidated claim annually on the Digital HRMS platform.",
+    "answerable": true,
+    "expected_status": "answered"
+  },
+  {
+    "id": "Q024",
+    "question": "What happens if a public holiday occurs during a compressed workweek schedule?",
+    "category": "paraphrased",
+    "expected_sources": [
+      {
+        "document_name": "Flexible Work Arrangement - FAQ's (UCCI).pdf",
+        "page": 2
+      }
+    ],
+    "expected_answer": "Public holidays and leaves are adjusted according to standard hours without losing holiday entitlements.",
+    "answerable": true,
+    "expected_status": "answered"
+  },
+  {
+    "id": "Q025",
+    "question": "What is the procedure if I need to cancel my approved flexible working arrangement?",
+    "category": "paraphrased",
+    "expected_sources": [
+      {
+        "document_name": "Flexible Work Arrangement Guidelines UCCI.pdf",
+        "page": 4
+      }
+    ],
+    "expected_answer": "Employees can request to return to standard hours by providing written notice to their reporting manager and HR.",
+    "answerable": true,
+    "expected_status": "answered"
+  },
+  {
+    "id": "Q026",
+    "question": "If I am on probation and wish to request remote work, what conditions apply to my approval and internet setup?",
+    "category": "multi_condition",
+    "expected_sources": [
+      {
+        "document_name": "Flexible Work Arrangement Guidelines UCCI.pdf",
+        "page": 1
+      },
+      {
+        "document_name": "3. Internet and Telephone Expense Reimbursement -UCI Inter Office Memo .pdf",
+        "page": 1
+      }
+    ],
+    "expected_answer": "Probationary employees require specific managerial sign-off, must meet performance criteria, and maintain 15 MBPS wired internet with valid GSTN bills.",
+    "answerable": true,
+    "expected_status": "answered"
+  },
+  {
+    "id": "Q027",
+    "question": "If a confirmed employee resigns while on a flexible telecommuting schedule, what is the notice period and equipment return requirement?",
+    "category": "multi_condition",
+    "expected_sources": [
+      {
+        "document_name": "(27 Pages) UCCI Company  Policy (Rev.)- April 23.pdf",
+        "page": 6
+      },
+      {
+        "document_name": "Flexible Work Arrangement Guidelines UCCI.pdf",
+        "page": 3
+      }
+    ],
+    "expected_answer": "Confirmed employees must serve a 90-day notice period and surrender all company-issued hardware/assets prior to exit clearance.",
+    "answerable": true,
+    "expected_status": "answered"
+  },
+  {
+    "id": "Q028",
+    "question": "What are the rules for submitting telephone reimbursement claims if an employee leaves the company mid-year?",
+    "category": "multi_condition",
+    "expected_sources": [
+      {
+        "document_name": "3. Internet and Telephone Expense Reimbursement -UCI Inter Office Memo .pdf",
+        "page": 1
+      },
+      {
+        "document_name": "(27 Pages) UCCI Company  Policy (Rev.)- April 23.pdf",
+        "page": 6
+      }
+    ],
+    "expected_answer": "Mid-year exiting employees settle standing advances and submit pro-rated reimbursement bills during full-and-final settlement.",
+    "answerable": true,
+    "expected_status": "answered"
+  },
+  {
+    "id": "Q029",
+    "question": "Can an employee combine casual leave with privilege leave during a flexible compressed workweek?",
+    "category": "multi_condition",
+    "expected_sources": [
+      {
+        "document_name": "(27 Pages) UCCI Company  Policy (Rev.)- April 23.pdf",
+        "page": 9
+      },
+      {
+        "document_name": "Flexible Work Arrangement - FAQ's (UCCI).pdf",
+        "page": 2
+      }
+    ],
+    "expected_answer": "Casual leave cannot generally be combined with privilege leave or special compressed days without prior HR approval.",
+    "answerable": true,
+    "expected_status": "answered"
+  },
+  {
+    "id": "Q030",
+    "question": "What are the attendance tracking obligations for an employee working flexible hours across multiple days?",
+    "category": "multi_condition",
+    "expected_sources": [
+      {
+        "document_name": "Flexible Work Arrangement Guidelines UCCI.pdf",
+        "page": 3
+      },
+      {
+        "document_name": "(27 Pages) UCCI Company  Policy (Rev.)- April 23.pdf",
+        "page": 4
+      }
+    ],
+    "expected_answer": "Employees must log attendance daily via the HRMS portal and ensure core availability between 10:00 AM and 4:00 PM.",
+    "answerable": true,
+    "expected_status": "answered"
+  },
+  {
+    "id": "Q031",
+    "question": "How do the flexible work guidelines and the main company attendance policy interact regarding daily total working hours?",
+    "category": "multi_document",
+    "expected_sources": [
+      {
+        "document_name": "Flexible Work Arrangement Guidelines UCCI.pdf",
+        "page": 2
+      },
+      {
+        "document_name": "(27 Pages) UCCI Company  Policy (Rev.)- April 23.pdf",
+        "page": 4
+      }
+    ],
+    "expected_answer": "Both documents require completing total daily contracted hours (typically 8–9 hours) while adhering to 10 AM to 4 PM core hours.",
+    "answerable": true,
+    "expected_status": "answered"
+  },
+  {
+    "id": "Q032",
+    "question": "What are the rules regarding company asset security when telecommuting under the flexible policy?",
+    "category": "multi_document",
+    "expected_sources": [
+      {
+        "document_name": "Flexible Work Arrangement Guidelines UCCI.pdf",
+        "page": 3
+      },
+      {
+        "document_name": "(27 Pages) UCCI Company  Policy (Rev.)- April 23.pdf",
+        "page": 15
+      }
+    ],
+    "expected_answer": "Employees must safeguard company hardware, utilize authorized VPNs, and adhere to IT security and confidentiality protocols.",
+    "answerable": true,
+    "expected_status": "answered"
+  },
+  {
+    "id": "Q033",
+    "question": "What expense claim requirements exist for travel expenses versus home internet expenses?",
+    "category": "multi_document",
+    "expected_sources": [
+      {
+        "document_name": "3. Internet and Telephone Expense Reimbursement -UCI Inter Office Memo .pdf",
+        "page": 1
+      },
+      {
+        "document_name": "(27 Pages) UCCI Company  Policy (Rev.)- April 23.pdf",
+        "page": 12
+      }
+    ],
+    "expected_answer": "Home internet claims are submitted as a single annual claim with UCCI GSTN, while travel claims are submitted per-trip with itemized conveyance receipts.",
+    "answerable": true,
+    "expected_status": "answered"
+  },
+  {
+    "id": "Q034",
+    "question": "How does disciplinary action apply to violations of flexible working guidelines or internet reimbursement misuse?",
+    "category": "multi_document",
+    "expected_sources": [
+      {
+        "document_name": "Flexible Work Arrangement Guidelines UCCI.pdf",
+        "page": 4
+      },
+      {
+        "document_name": "(27 Pages) UCCI Company  Policy (Rev.)- April 23.pdf",
+        "page": 20
+      }
+    ],
+    "expected_answer": "Misconduct, false claims, or policy non-compliance can lead to arrangement revocation and formal disciplinary action under the Code of Conduct.",
+    "answerable": true,
+    "expected_status": "answered"
+  },
+  {
+    "id": "Q035",
+    "question": "What are the leave application protocols when working from home under flexible guidelines?",
+    "category": "multi_document",
+    "expected_sources": [
+      {
+        "document_name": "Flexible Work Arrangement - FAQ's (UCCI).pdf",
+        "page": 2
+      },
+      {
+        "document_name": "(27 Pages) UCCI Company  Policy (Rev.)- April 23.pdf",
+        "page": 8
+      }
+    ],
+    "expected_answer": "Leaves must be formally applied for in the HRMS system and approved by the manager regardless of whether working on-site or telecommuting.",
+    "answerable": true,
+    "expected_status": "answered"
+  },
+  {
+    "id": "Q036",
+    "question": "What is the annual gym and fitness membership subsidy policy?",
+    "category": "hr_knowledge",
+    "expected_sources": [
+      {
+        "type": "hr_knowledge",
+        "title": "HR Approved Knowledge",
+        "question": "How do I claim gym subsidy?"
+      }
+    ],
+    "expected_answer": "Employees can submit monthly gym receipts to the wellness team for subsidized fitness reimbursement.",
+    "answerable": true,
+    "expected_status": "answered"
+  },
+  {
+    "id": "Q037",
+    "question": "What is the annual education and professional certification reimbursement limit?",
+    "category": "hr_knowledge",
+    "expected_sources": [
+      {
+        "type": "hr_knowledge",
+        "title": "HR Approved Knowledge",
+        "question": "What is the annual education reimbursement cap?"
+      }
+    ],
+    "expected_answer": "The annual professional education and certification reimbursement cap is $1,500 to $2,000 per fiscal year.",
+    "answerable": true,
+    "expected_status": "answered"
+  },
+  {
+    "id": "Q038",
+    "question": "How does the corporate electric vehicle (EV) charging reimbursement work?",
+    "category": "hr_knowledge",
+    "expected_sources": [
+      {
+        "type": "hr_knowledge",
+        "title": "HR Approved Knowledge",
+        "question": "Corporate EV Charging Policy"
+      }
+    ],
+    "expected_answer": "Approved EV charging sessions at office stations are subsidized through corporate badge scanning.",
+    "answerable": true,
+    "expected_status": "answered"
+  },
+  {
+    "id": "Q039",
+    "question": "What is the approved policy for bereavement leave duration?",
+    "category": "hr_knowledge",
+    "expected_sources": [
+      {
+        "type": "hr_knowledge",
+        "title": "HR Approved Knowledge",
+        "question": "What is the bereavement leave policy?"
+      }
+    ],
+    "expected_answer": "Bereavement leave is 5 consecutive business days for immediate family members.",
+    "answerable": true,
+    "expected_status": "answered"
+  },
+  {
+    "id": "Q040",
+    "question": "What is the team lunch allowance budget per person for quarterly team outings?",
+    "category": "hr_knowledge",
+    "expected_sources": [
+      {
+        "type": "hr_knowledge",
+        "title": "HR Approved Knowledge",
+        "question": "Team Lunch Budget"
+      }
+    ],
+    "expected_answer": "Quarterly team lunch budgets are allocated per employee upon manager submission.",
+    "answerable": true,
+    "expected_status": "answered"
+  },
+  {
+    "id": "Q041",
+    "question": "Where should internet reimbursement claims be submitted according to official policy memo versus custom HR notes?",
+    "category": "policy_priority",
+    "expected_sources": [
+      {
+        "document_name": "3. Internet and Telephone Expense Reimbursement -UCI Inter Office Memo .pdf",
+        "page": 1
+      }
+    ],
+    "expected_answer": "As mandated by the official policy memo, all internet claims must be submitted through the Digital HRMS platform.",
+    "answerable": true,
+    "expected_status": "answered"
+  },
+  {
+    "id": "Q042",
+    "question": "What is the primary authoritative notice period for confirmed staff when comparing the policy manual to informal guidelines?",
+    "category": "policy_priority",
+    "expected_sources": [
+      {
+        "document_name": "(27 Pages) UCCI Company  Policy (Rev.)- April 23.pdf",
+        "page": 6
+      }
+    ],
+    "expected_answer": "The official policy manual governs notice periods: 90 days for confirmed employees.",
+    "answerable": true,
+    "expected_status": "answered"
+  },
+  {
+    "id": "Q043",
+    "question": "What are the core hours specified in the official Flexible Work Guidelines document?",
+    "category": "policy_priority",
+    "expected_sources": [
+      {
+        "document_name": "Flexible Work Arrangement Guidelines UCCI.pdf",
+        "page": 2
+      }
+    ],
+    "expected_answer": "The official guidelines document establishes core hours strictly as 10:00 AM to 4:00 PM.",
+    "answerable": true,
+    "expected_status": "answered"
+  },
+  {
+    "id": "Q044",
+    "question": "What is the company policy for bringing pets or domestic animals into the corporate office?",
+    "category": "insufficient_context",
+    "expected_sources": [],
+    "expected_answer": "",
+    "answerable": false,
+    "expected_status": "insufficient_context"
+  },
+  {
+    "id": "Q045",
+    "question": "Can employee travel allowances be disbursed in Bitcoin or Ethereum cryptocurrency?",
+    "category": "insufficient_context",
+    "expected_sources": [],
+    "expected_answer": "",
+    "answerable": false,
+    "expected_status": "insufficient_context"
+  },
+  {
+    "id": "Q046",
+    "question": "What is the exact recipe and baking temperature for chocolate lava cake?",
+    "category": "insufficient_context",
+    "expected_sources": [],
+    "expected_answer": "",
+    "answerable": false,
+    "expected_status": "insufficient_context"
+  },
+  {
+    "id": "Q047",
+    "question": "How do I implement a red-black balanced binary search tree in C++ with rotations?",
+    "category": "insufficient_context",
+    "expected_sources": [],
+    "expected_answer": "",
+    "answerable": false,
+    "expected_status": "insufficient_context"
+  },
+  {
+    "id": "Q048",
+    "question": "What is the company housing allowance for residential villas on Mars colony sector 7?",
+    "category": "insufficient_context",
+    "expected_sources": [],
+    "expected_answer": "",
+    "answerable": false,
+    "expected_status": "insufficient_context"
+  },
+  {
+    "id": "Q049",
+    "question": "What stock trading strategies should I use to maximize profit in the foreign exchange market?",
+    "category": "insufficient_context",
+    "expected_sources": [],
+    "expected_answer": "",
+    "answerable": false,
+    "expected_status": "insufficient_context"
+  },
+  {
+    "id": "Q050",
+    "question": "How many days of annual scuba diving leave are granted to deep-sea oceanic engineers?",
+    "category": "insufficient_context",
+    "expected_sources": [],
+    "expected_answer": "",
+    "answerable": false,
+    "expected_status": "insufficient_context"
+  }
+]

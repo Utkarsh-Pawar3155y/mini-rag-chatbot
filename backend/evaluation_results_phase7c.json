@@ -1,0 +1,1760 @@
+{
+  "summary": {
+    "mode": "hybrid",
+    "dataset_total_questions": 50,
+    "answerable_questions": 43,
+    "unanswerable_questions": 7,
+    "retrieval": {
+      "recall_at_1": 44.19,
+      "recall_at_3": 48.84,
+      "recall_at_5": 48.84,
+      "mrr_at_5": 46.51,
+      "context_precision_at_5": 41.28
+    },
+    "insufficient_context_detection": {
+      "correct_detection_rate": 100.0,
+      "false_positive_answer_rate": 0.0,
+      "false_negative_rate": 100.0
+    },
+    "hr_knowledge_and_priority": {
+      "hr_knowledge_retrieval_success_rate": 0.0,
+      "policy_priority_adherence_rate": 100.0
+    },
+    "service_failures": 0,
+    "elapsed_seconds": 3.9
+  },
+  "per_question_results": [
+    {
+      "id": "Q001",
+      "question": "What is the minimum internet bandwidth required for expense reimbursement?",
+      "category": "direct_policy",
+      "answerable": true,
+      "expected_status": "answered",
+      "actual_status": "insufficient_context",
+      "first_relevant_rank": 1,
+      "recall_at_1": 1,
+      "recall_at_3": 1,
+      "recall_at_5": 1,
+      "reciprocal_rank": 1.0,
+      "retrieved_candidates_count": 1,
+      "retrieved_sources": [
+        {
+          "rank": 1,
+          "type": "policy",
+          "source": "reimbursement_memo.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016393,
+          "relevant": true
+        }
+      ]
+    },
+    {
+      "id": "Q002",
+      "question": "What is the UCCI GSTN number that must be registered for internet and telephone service bills?",
+      "category": "direct_policy",
+      "answerable": true,
+      "expected_status": "answered",
+      "actual_status": "insufficient_context",
+      "first_relevant_rank": 1,
+      "recall_at_1": 1,
+      "recall_at_3": 1,
+      "recall_at_5": 1,
+      "reciprocal_rank": 1.0,
+      "retrieved_candidates_count": 1,
+      "retrieved_sources": [
+        {
+          "rank": 1,
+          "type": "policy",
+          "source": "reimbursement_memo.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016393,
+          "relevant": true
+        }
+      ]
+    },
+    {
+      "id": "Q003",
+      "question": "How often and through which platform should internet and telephone claims be submitted?",
+      "category": "direct_policy",
+      "answerable": true,
+      "expected_status": "answered",
+      "actual_status": "insufficient_context",
+      "first_relevant_rank": 1,
+      "recall_at_1": 1,
+      "recall_at_3": 1,
+      "recall_at_5": 1,
+      "reciprocal_rank": 1.0,
+      "retrieved_candidates_count": 1,
+      "retrieved_sources": [
+        {
+          "rank": 1,
+          "type": "policy",
+          "source": "reimbursement_memo.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016393,
+          "relevant": true
+        }
+      ]
+    },
+    {
+      "id": "Q004",
+      "question": "What are the core working hours during which employees must be accessible under the flexible work guidelines?",
+      "category": "direct_policy",
+      "answerable": true,
+      "expected_status": "answered",
+      "actual_status": "insufficient_context",
+      "first_relevant_rank": 2,
+      "recall_at_1": 0,
+      "recall_at_3": 1,
+      "recall_at_5": 1,
+      "reciprocal_rank": 0.5,
+      "retrieved_candidates_count": 4,
+      "retrieved_sources": [
+        {
+          "rank": 1,
+          "type": "policy",
+          "source": "phase3_flex_4b449d.pdf",
+          "page": 2,
+          "distance": 0.5,
+          "rrf_score": 0.015625,
+          "relevant": false
+        },
+        {
+          "rank": 2,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.015873,
+          "relevant": true
+        },
+        {
+          "rank": 3,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 2,
+          "distance": 0.5,
+          "rrf_score": 0.016393,
+          "relevant": true
+        },
+        {
+          "rank": 4,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 2,
+          "distance": 0.5,
+          "rrf_score": 0.016129,
+          "relevant": true
+        }
+      ]
+    },
+    {
+      "id": "Q005",
+      "question": "Can a manager deny or revoke a flexible work arrangement request?",
+      "category": "direct_policy",
+      "answerable": true,
+      "expected_status": "answered",
+      "actual_status": "insufficient_context",
+      "first_relevant_rank": 1,
+      "recall_at_1": 1,
+      "recall_at_3": 1,
+      "recall_at_5": 1,
+      "reciprocal_rank": 1.0,
+      "retrieved_candidates_count": 2,
+      "retrieved_sources": [
+        {
+          "rank": 1,
+          "type": "policy",
+          "source": "phase3_flex_4b449d.pdf",
+          "page": 3,
+          "distance": 0.5,
+          "rrf_score": 0.015873,
+          "relevant": true
+        },
+        {
+          "rank": 2,
+          "type": "policy",
+          "source": "phase3_flex_4b449d.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016129,
+          "relevant": true
+        }
+      ]
+    },
+    {
+      "id": "Q006",
+      "question": "What happens if an employee's performance declines while on a flexible work schedule?",
+      "category": "direct_policy",
+      "answerable": true,
+      "expected_status": "answered",
+      "actual_status": "insufficient_context",
+      "first_relevant_rank": 1,
+      "recall_at_1": 1,
+      "recall_at_3": 1,
+      "recall_at_5": 1,
+      "reciprocal_rank": 1.0,
+      "retrieved_candidates_count": 3,
+      "retrieved_sources": [
+        {
+          "rank": 1,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016393,
+          "relevant": true
+        },
+        {
+          "rank": 2,
+          "type": "policy",
+          "source": "phase3_flex_4b449d.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.015873,
+          "relevant": true
+        },
+        {
+          "rank": 3,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016129,
+          "relevant": true
+        }
+      ]
+    },
+    {
+      "id": "Q007",
+      "question": "Are employees required to attend mandatory in-person client meetings if they fall on a scheduled remote day?",
+      "category": "direct_policy",
+      "answerable": true,
+      "expected_status": "answered",
+      "actual_status": "insufficient_context",
+      "first_relevant_rank": null,
+      "recall_at_1": 0,
+      "recall_at_3": 0,
+      "recall_at_5": 0,
+      "reciprocal_rank": 0.0,
+      "retrieved_candidates_count": 1,
+      "retrieved_sources": [
+        {
+          "rank": 1,
+          "type": "policy",
+          "source": "phase3_flex_4b449d.pdf",
+          "page": 2,
+          "distance": 0.5,
+          "rrf_score": 0.016393,
+          "relevant": false
+        }
+      ]
+    },
+    {
+      "id": "Q008",
+      "question": "What is the advance payment provided for internet and telephone reimbursement?",
+      "category": "direct_policy",
+      "answerable": true,
+      "expected_status": "answered",
+      "actual_status": "insufficient_context",
+      "first_relevant_rank": 1,
+      "recall_at_1": 1,
+      "recall_at_3": 1,
+      "recall_at_5": 1,
+      "reciprocal_rank": 1.0,
+      "retrieved_candidates_count": 1,
+      "retrieved_sources": [
+        {
+          "rank": 1,
+          "type": "policy",
+          "source": "reimbursement_memo.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016393,
+          "relevant": true
+        }
+      ]
+    },
+    {
+      "id": "Q009",
+      "question": "What are the three main types of flexible work arrangements recognized in the guidelines?",
+      "category": "direct_policy",
+      "answerable": true,
+      "expected_status": "answered",
+      "actual_status": "insufficient_context",
+      "first_relevant_rank": 1,
+      "recall_at_1": 1,
+      "recall_at_3": 1,
+      "recall_at_5": 1,
+      "reciprocal_rank": 1.0,
+      "retrieved_candidates_count": 1,
+      "retrieved_sources": [
+        {
+          "rank": 1,
+          "type": "policy",
+          "source": "phase3_flex_4b449d.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016393,
+          "relevant": true
+        }
+      ]
+    },
+    {
+      "id": "Q010",
+      "question": "What are the standard working hours and office timings specified in the company policy?",
+      "category": "direct_policy",
+      "answerable": true,
+      "expected_status": "answered",
+      "actual_status": "insufficient_context",
+      "first_relevant_rank": null,
+      "recall_at_1": 0,
+      "recall_at_3": 0,
+      "recall_at_5": 0,
+      "reciprocal_rank": 0.0,
+      "retrieved_candidates_count": 2,
+      "retrieved_sources": [
+        {
+          "rank": 1,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 2,
+          "distance": 0.5,
+          "rrf_score": 0.016393,
+          "relevant": false
+        },
+        {
+          "rank": 2,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 2,
+          "distance": 0.5,
+          "rrf_score": 0.016129,
+          "relevant": false
+        }
+      ]
+    },
+    {
+      "id": "Q011",
+      "question": "How many days of Privilege Leave (PL) do employees earn per calendar year?",
+      "category": "direct_policy",
+      "answerable": true,
+      "expected_status": "answered",
+      "actual_status": "insufficient_context",
+      "first_relevant_rank": null,
+      "recall_at_1": 0,
+      "recall_at_3": 0,
+      "recall_at_5": 0,
+      "reciprocal_rank": 0.0,
+      "retrieved_candidates_count": 3,
+      "retrieved_sources": [
+        {
+          "rank": 1,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016393,
+          "relevant": false
+        },
+        {
+          "rank": 2,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016129,
+          "relevant": false
+        },
+        {
+          "rank": 3,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.015625,
+          "relevant": false
+        }
+      ]
+    },
+    {
+      "id": "Q012",
+      "question": "What is the standard probation period for newly joined employees?",
+      "category": "direct_policy",
+      "answerable": true,
+      "expected_status": "answered",
+      "actual_status": "insufficient_context",
+      "first_relevant_rank": null,
+      "recall_at_1": 0,
+      "recall_at_3": 0,
+      "recall_at_5": 0,
+      "reciprocal_rank": 0.0,
+      "retrieved_candidates_count": 1,
+      "retrieved_sources": [
+        {
+          "rank": 1,
+          "type": "policy",
+          "source": "reimbursement_memo.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016393,
+          "relevant": false
+        }
+      ]
+    },
+    {
+      "id": "Q013",
+      "question": "What is the required notice period for resignation during the probation period versus after confirmation?",
+      "category": "direct_policy",
+      "answerable": true,
+      "expected_status": "answered",
+      "actual_status": "insufficient_context",
+      "first_relevant_rank": null,
+      "recall_at_1": 0,
+      "recall_at_3": 0,
+      "recall_at_5": 0,
+      "reciprocal_rank": 0.0,
+      "retrieved_candidates_count": 1,
+      "retrieved_sources": [
+        {
+          "rank": 1,
+          "type": "policy",
+          "source": "reimbursement_memo.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016129,
+          "relevant": false
+        }
+      ]
+    },
+    {
+      "id": "Q014",
+      "question": "What is the policy regarding maternity leave entitlement and duration?",
+      "category": "direct_policy",
+      "answerable": true,
+      "expected_status": "answered",
+      "actual_status": "insufficient_context",
+      "first_relevant_rank": null,
+      "recall_at_1": 0,
+      "recall_at_3": 0,
+      "recall_at_5": 0,
+      "reciprocal_rank": 0.0,
+      "retrieved_candidates_count": 1,
+      "retrieved_sources": [
+        {
+          "rank": 1,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016393,
+          "relevant": false
+        }
+      ]
+    },
+    {
+      "id": "Q015",
+      "question": "What are the rules regarding Casual Leave (CL) accumulation and carryover?",
+      "category": "direct_policy",
+      "answerable": true,
+      "expected_status": "answered",
+      "actual_status": "insufficient_context",
+      "first_relevant_rank": null,
+      "recall_at_1": 0,
+      "recall_at_3": 0,
+      "recall_at_5": 0,
+      "reciprocal_rank": 0.0,
+      "retrieved_candidates_count": 2,
+      "retrieved_sources": [
+        {
+          "rank": 1,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.015873,
+          "relevant": false
+        },
+        {
+          "rank": 2,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016129,
+          "relevant": false
+        }
+      ]
+    },
+    {
+      "id": "Q016",
+      "question": "How fast should my home broadband be if I want to claim internet reimbursement?",
+      "category": "paraphrased",
+      "answerable": true,
+      "expected_status": "answered",
+      "actual_status": "insufficient_context",
+      "first_relevant_rank": 1,
+      "recall_at_1": 1,
+      "recall_at_3": 1,
+      "recall_at_5": 1,
+      "reciprocal_rank": 1.0,
+      "retrieved_candidates_count": 2,
+      "retrieved_sources": [
+        {
+          "rank": 1,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016393,
+          "relevant": true
+        },
+        {
+          "rank": 2,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016129,
+          "relevant": false
+        }
+      ]
+    },
+    {
+      "id": "Q017",
+      "question": "Which tax identification number must be mentioned on my broadband invoice to get reimbursed?",
+      "category": "paraphrased",
+      "answerable": true,
+      "expected_status": "answered",
+      "actual_status": "insufficient_context",
+      "first_relevant_rank": 1,
+      "recall_at_1": 1,
+      "recall_at_3": 1,
+      "recall_at_5": 1,
+      "reciprocal_rank": 1.0,
+      "retrieved_candidates_count": 3,
+      "retrieved_sources": [
+        {
+          "rank": 1,
+          "type": "policy",
+          "source": "phase3_flex_4b449d.pdf",
+          "page": 2,
+          "distance": 0.5,
+          "rrf_score": 0.016129,
+          "relevant": true
+        },
+        {
+          "rank": 2,
+          "type": "policy",
+          "source": "reimbursement_memo.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.015873,
+          "relevant": true
+        },
+        {
+          "rank": 3,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 2,
+          "distance": 0.5,
+          "rrf_score": 0.016393,
+          "relevant": true
+        }
+      ]
+    },
+    {
+      "id": "Q018",
+      "question": "During which window of the day am I expected to be online and reachable if working flexible hours?",
+      "category": "paraphrased",
+      "answerable": true,
+      "expected_status": "answered",
+      "actual_status": "insufficient_context",
+      "first_relevant_rank": 2,
+      "recall_at_1": 0,
+      "recall_at_3": 1,
+      "recall_at_5": 1,
+      "reciprocal_rank": 0.5,
+      "retrieved_candidates_count": 2,
+      "retrieved_sources": [
+        {
+          "rank": 1,
+          "type": "policy",
+          "source": "phase3_flex_4b449d.pdf",
+          "page": 2,
+          "distance": 0.5,
+          "rrf_score": 0.015873,
+          "relevant": false
+        },
+        {
+          "rank": 2,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 2,
+          "distance": 0.5,
+          "rrf_score": 0.016129,
+          "relevant": true
+        }
+      ]
+    },
+    {
+      "id": "Q019",
+      "question": "Is it possible for my team supervisor to reject my work-from-home application?",
+      "category": "paraphrased",
+      "answerable": true,
+      "expected_status": "answered",
+      "actual_status": "insufficient_context",
+      "first_relevant_rank": 1,
+      "recall_at_1": 1,
+      "recall_at_3": 1,
+      "recall_at_5": 1,
+      "reciprocal_rank": 1.0,
+      "retrieved_candidates_count": 2,
+      "retrieved_sources": [
+        {
+          "rank": 1,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016393,
+          "relevant": true
+        },
+        {
+          "rank": 2,
+          "type": "policy",
+          "source": "phase3_flex_4b449d.pdf",
+          "page": 2,
+          "distance": 0.5,
+          "rrf_score": 0.015625,
+          "relevant": false
+        }
+      ]
+    },
+    {
+      "id": "Q020",
+      "question": "How many days notice must I serve if I resign while still under probation?",
+      "category": "paraphrased",
+      "answerable": true,
+      "expected_status": "answered",
+      "actual_status": "insufficient_context",
+      "first_relevant_rank": null,
+      "recall_at_1": 0,
+      "recall_at_3": 0,
+      "recall_at_5": 0,
+      "reciprocal_rank": 0.0,
+      "retrieved_candidates_count": 4,
+      "retrieved_sources": [
+        {
+          "rank": 1,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016393,
+          "relevant": false
+        },
+        {
+          "rank": 2,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016129,
+          "relevant": false
+        },
+        {
+          "rank": 3,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.015873,
+          "relevant": false
+        },
+        {
+          "rank": 4,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.015625,
+          "relevant": false
+        }
+      ]
+    },
+    {
+      "id": "Q021",
+      "question": "Do unused casual leaves roll over into the following year or do they expire?",
+      "category": "paraphrased",
+      "answerable": true,
+      "expected_status": "answered",
+      "actual_status": "insufficient_context",
+      "first_relevant_rank": null,
+      "recall_at_1": 0,
+      "recall_at_3": 0,
+      "recall_at_5": 0,
+      "reciprocal_rank": 0.0,
+      "retrieved_candidates_count": 0,
+      "retrieved_sources": []
+    },
+    {
+      "id": "Q022",
+      "question": "How long is the evaluation period for a fresh hire before confirmation?",
+      "category": "paraphrased",
+      "answerable": true,
+      "expected_status": "answered",
+      "actual_status": "insufficient_context",
+      "first_relevant_rank": null,
+      "recall_at_1": 0,
+      "recall_at_3": 0,
+      "recall_at_5": 0,
+      "reciprocal_rank": 0.0,
+      "retrieved_candidates_count": 0,
+      "retrieved_sources": []
+    },
+    {
+      "id": "Q023",
+      "question": "Can I claim phone and wifi expenses on a monthly voucher or only once a year?",
+      "category": "paraphrased",
+      "answerable": true,
+      "expected_status": "answered",
+      "actual_status": "insufficient_context",
+      "first_relevant_rank": null,
+      "recall_at_1": 0,
+      "recall_at_3": 0,
+      "recall_at_5": 0,
+      "reciprocal_rank": 0.0,
+      "retrieved_candidates_count": 0,
+      "retrieved_sources": []
+    },
+    {
+      "id": "Q024",
+      "question": "What happens if a public holiday occurs during a compressed workweek schedule?",
+      "category": "paraphrased",
+      "answerable": true,
+      "expected_status": "answered",
+      "actual_status": "insufficient_context",
+      "first_relevant_rank": 1,
+      "recall_at_1": 1,
+      "recall_at_3": 1,
+      "recall_at_5": 1,
+      "reciprocal_rank": 1.0,
+      "retrieved_candidates_count": 3,
+      "retrieved_sources": [
+        {
+          "rank": 1,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016129,
+          "relevant": true
+        },
+        {
+          "rank": 2,
+          "type": "policy",
+          "source": "phase3_flex_4b449d.pdf",
+          "page": 2,
+          "distance": 0.5,
+          "rrf_score": 0.015873,
+          "relevant": false
+        },
+        {
+          "rank": 3,
+          "type": "policy",
+          "source": "phase3_flex_4b449d.pdf",
+          "page": 3,
+          "distance": 0.5,
+          "rrf_score": 0.016393,
+          "relevant": false
+        }
+      ]
+    },
+    {
+      "id": "Q025",
+      "question": "What is the procedure if I need to cancel my approved flexible working arrangement?",
+      "category": "paraphrased",
+      "answerable": true,
+      "expected_status": "answered",
+      "actual_status": "insufficient_context",
+      "first_relevant_rank": null,
+      "recall_at_1": 0,
+      "recall_at_3": 0,
+      "recall_at_5": 0,
+      "reciprocal_rank": 0.0,
+      "retrieved_candidates_count": 3,
+      "retrieved_sources": [
+        {
+          "rank": 1,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016129,
+          "relevant": false
+        },
+        {
+          "rank": 2,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.015873,
+          "relevant": false
+        },
+        {
+          "rank": 3,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.015625,
+          "relevant": false
+        }
+      ]
+    },
+    {
+      "id": "Q026",
+      "question": "If I am on probation and wish to request remote work, what conditions apply to my approval and internet setup?",
+      "category": "multi_condition",
+      "answerable": true,
+      "expected_status": "answered",
+      "actual_status": "insufficient_context",
+      "first_relevant_rank": 1,
+      "recall_at_1": 1,
+      "recall_at_3": 1,
+      "recall_at_5": 1,
+      "reciprocal_rank": 1.0,
+      "retrieved_candidates_count": 4,
+      "retrieved_sources": [
+        {
+          "rank": 1,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016393,
+          "relevant": true
+        },
+        {
+          "rank": 2,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016129,
+          "relevant": true
+        },
+        {
+          "rank": 3,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.015873,
+          "relevant": true
+        },
+        {
+          "rank": 4,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.015625,
+          "relevant": true
+        }
+      ]
+    },
+    {
+      "id": "Q027",
+      "question": "If a confirmed employee resigns while on a flexible telecommuting schedule, what is the notice period and equipment return requirement?",
+      "category": "multi_condition",
+      "answerable": true,
+      "expected_status": "answered",
+      "actual_status": "insufficient_context",
+      "first_relevant_rank": null,
+      "recall_at_1": 0,
+      "recall_at_3": 0,
+      "recall_at_5": 0,
+      "reciprocal_rank": 0.0,
+      "retrieved_candidates_count": 2,
+      "retrieved_sources": [
+        {
+          "rank": 1,
+          "type": "policy",
+          "source": "phase3_flex_4b449d.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016393,
+          "relevant": false
+        },
+        {
+          "rank": 2,
+          "type": "policy",
+          "source": "phase3_flex_4b449d.pdf",
+          "page": 3,
+          "distance": 0.5,
+          "rrf_score": 0.016129,
+          "relevant": false
+        }
+      ]
+    },
+    {
+      "id": "Q028",
+      "question": "What are the rules for submitting telephone reimbursement claims if an employee leaves the company mid-year?",
+      "category": "multi_condition",
+      "answerable": true,
+      "expected_status": "answered",
+      "actual_status": "insufficient_context",
+      "first_relevant_rank": 1,
+      "recall_at_1": 1,
+      "recall_at_3": 1,
+      "recall_at_5": 1,
+      "reciprocal_rank": 1.0,
+      "retrieved_candidates_count": 2,
+      "retrieved_sources": [
+        {
+          "rank": 1,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016393,
+          "relevant": true
+        },
+        {
+          "rank": 2,
+          "type": "policy",
+          "source": "reimbursement_memo.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016129,
+          "relevant": true
+        }
+      ]
+    },
+    {
+      "id": "Q029",
+      "question": "Can an employee combine casual leave with privilege leave during a flexible compressed workweek?",
+      "category": "multi_condition",
+      "answerable": true,
+      "expected_status": "answered",
+      "actual_status": "insufficient_context",
+      "first_relevant_rank": 1,
+      "recall_at_1": 1,
+      "recall_at_3": 1,
+      "recall_at_5": 1,
+      "reciprocal_rank": 1.0,
+      "retrieved_candidates_count": 3,
+      "retrieved_sources": [
+        {
+          "rank": 1,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.015873,
+          "relevant": true
+        },
+        {
+          "rank": 2,
+          "type": "policy",
+          "source": "phase3_flex_4b449d.pdf",
+          "page": 2,
+          "distance": 0.5,
+          "rrf_score": 0.015625,
+          "relevant": false
+        },
+        {
+          "rank": 3,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016393,
+          "relevant": true
+        }
+      ]
+    },
+    {
+      "id": "Q030",
+      "question": "What are the attendance tracking obligations for an employee working flexible hours across multiple days?",
+      "category": "multi_condition",
+      "answerable": true,
+      "expected_status": "answered",
+      "actual_status": "insufficient_context",
+      "first_relevant_rank": null,
+      "recall_at_1": 0,
+      "recall_at_3": 0,
+      "recall_at_5": 0,
+      "reciprocal_rank": 0.0,
+      "retrieved_candidates_count": 0,
+      "retrieved_sources": []
+    },
+    {
+      "id": "Q031",
+      "question": "How do the flexible work guidelines and the main company attendance policy interact regarding daily total working hours?",
+      "category": "multi_document",
+      "answerable": true,
+      "expected_status": "answered",
+      "actual_status": "insufficient_context",
+      "first_relevant_rank": 1,
+      "recall_at_1": 1,
+      "recall_at_3": 1,
+      "recall_at_5": 1,
+      "reciprocal_rank": 1.0,
+      "retrieved_candidates_count": 3,
+      "retrieved_sources": [
+        {
+          "rank": 1,
+          "type": "policy",
+          "source": "phase3_flex_4b449d.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016393,
+          "relevant": true
+        },
+        {
+          "rank": 2,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 2,
+          "distance": 0.5,
+          "rrf_score": 0.016129,
+          "relevant": true
+        },
+        {
+          "rank": 3,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.015873,
+          "relevant": true
+        }
+      ]
+    },
+    {
+      "id": "Q032",
+      "question": "What are the rules regarding company asset security when telecommuting under the flexible policy?",
+      "category": "multi_document",
+      "answerable": true,
+      "expected_status": "answered",
+      "actual_status": "insufficient_context",
+      "first_relevant_rank": null,
+      "recall_at_1": 0,
+      "recall_at_3": 0,
+      "recall_at_5": 0,
+      "reciprocal_rank": 0.0,
+      "retrieved_candidates_count": 2,
+      "retrieved_sources": [
+        {
+          "rank": 1,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016393,
+          "relevant": false
+        },
+        {
+          "rank": 2,
+          "type": "policy",
+          "source": "phase3_flex_4b449d.pdf",
+          "page": 3,
+          "distance": 0.5,
+          "rrf_score": 0.015873,
+          "relevant": false
+        }
+      ]
+    },
+    {
+      "id": "Q033",
+      "question": "What expense claim requirements exist for travel expenses versus home internet expenses?",
+      "category": "multi_document",
+      "answerable": true,
+      "expected_status": "answered",
+      "actual_status": "insufficient_context",
+      "first_relevant_rank": 1,
+      "recall_at_1": 1,
+      "recall_at_3": 1,
+      "recall_at_5": 1,
+      "reciprocal_rank": 1.0,
+      "retrieved_candidates_count": 2,
+      "retrieved_sources": [
+        {
+          "rank": 1,
+          "type": "policy",
+          "source": "reimbursement_memo.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016129,
+          "relevant": true
+        },
+        {
+          "rank": 2,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 2,
+          "distance": 0.5,
+          "rrf_score": 0.016393,
+          "relevant": true
+        }
+      ]
+    },
+    {
+      "id": "Q034",
+      "question": "How does disciplinary action apply to violations of flexible working guidelines or internet reimbursement misuse?",
+      "category": "multi_document",
+      "answerable": true,
+      "expected_status": "answered",
+      "actual_status": "insufficient_context",
+      "first_relevant_rank": null,
+      "recall_at_1": 0,
+      "recall_at_3": 0,
+      "recall_at_5": 0,
+      "reciprocal_rank": 0.0,
+      "retrieved_candidates_count": 3,
+      "retrieved_sources": [
+        {
+          "rank": 1,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 2,
+          "distance": 0.5,
+          "rrf_score": 0.016129,
+          "relevant": false
+        },
+        {
+          "rank": 2,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016393,
+          "relevant": false
+        },
+        {
+          "rank": 3,
+          "type": "policy",
+          "source": "phase3_flex_4b449d.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.015873,
+          "relevant": false
+        }
+      ]
+    },
+    {
+      "id": "Q035",
+      "question": "What are the leave application protocols when working from home under flexible guidelines?",
+      "category": "multi_document",
+      "answerable": true,
+      "expected_status": "answered",
+      "actual_status": "insufficient_context",
+      "first_relevant_rank": 1,
+      "recall_at_1": 1,
+      "recall_at_3": 1,
+      "recall_at_5": 1,
+      "reciprocal_rank": 1.0,
+      "retrieved_candidates_count": 2,
+      "retrieved_sources": [
+        {
+          "rank": 1,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016393,
+          "relevant": true
+        },
+        {
+          "rank": 2,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016129,
+          "relevant": true
+        }
+      ]
+    },
+    {
+      "id": "Q036",
+      "question": "What is the annual gym and fitness membership subsidy policy?",
+      "category": "hr_knowledge",
+      "answerable": true,
+      "expected_status": "answered",
+      "actual_status": "insufficient_context",
+      "first_relevant_rank": null,
+      "recall_at_1": 0,
+      "recall_at_3": 0,
+      "recall_at_5": 0,
+      "reciprocal_rank": 0.0,
+      "retrieved_candidates_count": 3,
+      "retrieved_sources": [
+        {
+          "rank": 1,
+          "type": "policy",
+          "source": "phase3_flex_4b449d.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016393,
+          "relevant": false
+        },
+        {
+          "rank": 2,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016129,
+          "relevant": false
+        },
+        {
+          "rank": 3,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.015873,
+          "relevant": false
+        }
+      ]
+    },
+    {
+      "id": "Q037",
+      "question": "What is the annual education and professional certification reimbursement limit?",
+      "category": "hr_knowledge",
+      "answerable": true,
+      "expected_status": "answered",
+      "actual_status": "insufficient_context",
+      "first_relevant_rank": null,
+      "recall_at_1": 0,
+      "recall_at_3": 0,
+      "recall_at_5": 0,
+      "reciprocal_rank": 0.0,
+      "retrieved_candidates_count": 1,
+      "retrieved_sources": [
+        {
+          "rank": 1,
+          "type": "policy",
+          "source": "reimbursement_memo.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016393,
+          "relevant": false
+        }
+      ]
+    },
+    {
+      "id": "Q038",
+      "question": "How does the corporate electric vehicle (EV) charging reimbursement work?",
+      "category": "hr_knowledge",
+      "answerable": true,
+      "expected_status": "answered",
+      "actual_status": "insufficient_context",
+      "first_relevant_rank": null,
+      "recall_at_1": 0,
+      "recall_at_3": 0,
+      "recall_at_5": 0,
+      "reciprocal_rank": 0.0,
+      "retrieved_candidates_count": 4,
+      "retrieved_sources": [
+        {
+          "rank": 1,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016393,
+          "relevant": false
+        },
+        {
+          "rank": 2,
+          "type": "policy",
+          "source": "phase3_flex_4b449d.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016129,
+          "relevant": false
+        },
+        {
+          "rank": 3,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.015873,
+          "relevant": false
+        },
+        {
+          "rank": 4,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.015625,
+          "relevant": false
+        }
+      ]
+    },
+    {
+      "id": "Q039",
+      "question": "What is the approved policy for bereavement leave duration?",
+      "category": "hr_knowledge",
+      "answerable": true,
+      "expected_status": "answered",
+      "actual_status": "insufficient_context",
+      "first_relevant_rank": null,
+      "recall_at_1": 0,
+      "recall_at_3": 0,
+      "recall_at_5": 0,
+      "reciprocal_rank": 0.0,
+      "retrieved_candidates_count": 3,
+      "retrieved_sources": [
+        {
+          "rank": 1,
+          "type": "policy",
+          "source": "phase3_flex_4b449d.pdf",
+          "page": 3,
+          "distance": 0.5,
+          "rrf_score": 0.015873,
+          "relevant": false
+        },
+        {
+          "rank": 2,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016393,
+          "relevant": false
+        },
+        {
+          "rank": 3,
+          "type": "policy",
+          "source": "phase3_flex_4b449d.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016129,
+          "relevant": false
+        }
+      ]
+    },
+    {
+      "id": "Q040",
+      "question": "What is the team lunch allowance budget per person for quarterly team outings?",
+      "category": "hr_knowledge",
+      "answerable": true,
+      "expected_status": "answered",
+      "actual_status": "insufficient_context",
+      "first_relevant_rank": null,
+      "recall_at_1": 0,
+      "recall_at_3": 0,
+      "recall_at_5": 0,
+      "reciprocal_rank": 0.0,
+      "retrieved_candidates_count": 3,
+      "retrieved_sources": [
+        {
+          "rank": 1,
+          "type": "policy",
+          "source": "phase3_flex_4b449d.pdf",
+          "page": 2,
+          "distance": 0.5,
+          "rrf_score": 0.016129,
+          "relevant": false
+        },
+        {
+          "rank": 2,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.015873,
+          "relevant": false
+        },
+        {
+          "rank": 3,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016393,
+          "relevant": false
+        }
+      ]
+    },
+    {
+      "id": "Q041",
+      "question": "Where should internet reimbursement claims be submitted according to official policy memo versus custom HR notes?",
+      "category": "policy_priority",
+      "answerable": true,
+      "expected_status": "answered",
+      "actual_status": "insufficient_context",
+      "first_relevant_rank": 1,
+      "recall_at_1": 1,
+      "recall_at_3": 1,
+      "recall_at_5": 1,
+      "reciprocal_rank": 1.0,
+      "retrieved_candidates_count": 2,
+      "retrieved_sources": [
+        {
+          "rank": 1,
+          "type": "policy",
+          "source": "reimbursement_memo.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016129,
+          "relevant": true
+        },
+        {
+          "rank": 2,
+          "type": "policy",
+          "source": "phase3_flex_4b449d.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016393,
+          "relevant": false
+        }
+      ]
+    },
+    {
+      "id": "Q042",
+      "question": "What is the primary authoritative notice period for confirmed staff when comparing the policy manual to informal guidelines?",
+      "category": "policy_priority",
+      "answerable": true,
+      "expected_status": "answered",
+      "actual_status": "insufficient_context",
+      "first_relevant_rank": null,
+      "recall_at_1": 0,
+      "recall_at_3": 0,
+      "recall_at_5": 0,
+      "reciprocal_rank": 0.0,
+      "retrieved_candidates_count": 1,
+      "retrieved_sources": [
+        {
+          "rank": 1,
+          "type": "policy",
+          "source": "phase3_flex_4b449d.pdf",
+          "page": 3,
+          "distance": 0.5,
+          "rrf_score": 0.016129,
+          "relevant": false
+        }
+      ]
+    },
+    {
+      "id": "Q043",
+      "question": "What are the core hours specified in the official Flexible Work Guidelines document?",
+      "category": "policy_priority",
+      "answerable": true,
+      "expected_status": "answered",
+      "actual_status": "insufficient_context",
+      "first_relevant_rank": 1,
+      "recall_at_1": 1,
+      "recall_at_3": 1,
+      "recall_at_5": 1,
+      "reciprocal_rank": 1.0,
+      "retrieved_candidates_count": 2,
+      "retrieved_sources": [
+        {
+          "rank": 1,
+          "type": "policy",
+          "source": "phase3_flex_4b449d.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016393,
+          "relevant": true
+        },
+        {
+          "rank": 2,
+          "type": "policy",
+          "source": "phase3_flex_4b449d.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016129,
+          "relevant": true
+        }
+      ]
+    },
+    {
+      "id": "Q044",
+      "question": "What is the company policy for bringing pets or domestic animals into the corporate office?",
+      "category": "insufficient_context",
+      "answerable": false,
+      "expected_status": "insufficient_context",
+      "actual_status": "insufficient_context",
+      "first_relevant_rank": null,
+      "recall_at_1": 0,
+      "recall_at_3": 0,
+      "recall_at_5": 0,
+      "reciprocal_rank": 0.0,
+      "retrieved_candidates_count": 1,
+      "retrieved_sources": [
+        {
+          "rank": 1,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016129,
+          "relevant": false
+        }
+      ]
+    },
+    {
+      "id": "Q045",
+      "question": "Can employee travel allowances be disbursed in Bitcoin or Ethereum cryptocurrency?",
+      "category": "insufficient_context",
+      "answerable": false,
+      "expected_status": "insufficient_context",
+      "actual_status": "insufficient_context",
+      "first_relevant_rank": null,
+      "recall_at_1": 0,
+      "recall_at_3": 0,
+      "recall_at_5": 0,
+      "reciprocal_rank": 0.0,
+      "retrieved_candidates_count": 3,
+      "retrieved_sources": [
+        {
+          "rank": 1,
+          "type": "policy",
+          "source": "phase3_flex_4b449d.pdf",
+          "page": 4,
+          "distance": 0.5,
+          "rrf_score": 0.016393,
+          "relevant": false
+        },
+        {
+          "rank": 2,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016129,
+          "relevant": false
+        },
+        {
+          "rank": 3,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 2,
+          "distance": 0.5,
+          "rrf_score": 0.015873,
+          "relevant": false
+        }
+      ]
+    },
+    {
+      "id": "Q046",
+      "question": "What is the exact recipe and baking temperature for chocolate lava cake?",
+      "category": "insufficient_context",
+      "answerable": false,
+      "expected_status": "insufficient_context",
+      "actual_status": "insufficient_context",
+      "first_relevant_rank": null,
+      "recall_at_1": 0,
+      "recall_at_3": 0,
+      "recall_at_5": 0,
+      "reciprocal_rank": 0.0,
+      "retrieved_candidates_count": 4,
+      "retrieved_sources": [
+        {
+          "rank": 1,
+          "type": "policy",
+          "source": "phase3_flex_4b449d.pdf",
+          "page": 2,
+          "distance": 0.5,
+          "rrf_score": 0.015625,
+          "relevant": false
+        },
+        {
+          "rank": 2,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016393,
+          "relevant": false
+        },
+        {
+          "rank": 3,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016129,
+          "relevant": false
+        },
+        {
+          "rank": 4,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.015873,
+          "relevant": false
+        }
+      ]
+    },
+    {
+      "id": "Q047",
+      "question": "How do I implement a red-black balanced binary search tree in C++ with rotations?",
+      "category": "insufficient_context",
+      "answerable": false,
+      "expected_status": "insufficient_context",
+      "actual_status": "insufficient_context",
+      "first_relevant_rank": null,
+      "recall_at_1": 0,
+      "recall_at_3": 0,
+      "recall_at_5": 0,
+      "reciprocal_rank": 0.0,
+      "retrieved_candidates_count": 4,
+      "retrieved_sources": [
+        {
+          "rank": 1,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016393,
+          "relevant": false
+        },
+        {
+          "rank": 2,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016129,
+          "relevant": false
+        },
+        {
+          "rank": 3,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 2,
+          "distance": 0.5,
+          "rrf_score": 0.015873,
+          "relevant": false
+        },
+        {
+          "rank": 4,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.015625,
+          "relevant": false
+        }
+      ]
+    },
+    {
+      "id": "Q048",
+      "question": "What is the company housing allowance for residential villas on Mars colony sector 7?",
+      "category": "insufficient_context",
+      "answerable": false,
+      "expected_status": "insufficient_context",
+      "actual_status": "insufficient_context",
+      "first_relevant_rank": null,
+      "recall_at_1": 0,
+      "recall_at_3": 0,
+      "recall_at_5": 0,
+      "reciprocal_rank": 0.0,
+      "retrieved_candidates_count": 1,
+      "retrieved_sources": [
+        {
+          "rank": 1,
+          "type": "policy",
+          "source": "reimbursement_memo.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016393,
+          "relevant": false
+        }
+      ]
+    },
+    {
+      "id": "Q049",
+      "question": "What stock trading strategies should I use to maximize profit in the foreign exchange market?",
+      "category": "insufficient_context",
+      "answerable": false,
+      "expected_status": "insufficient_context",
+      "actual_status": "insufficient_context",
+      "first_relevant_rank": null,
+      "recall_at_1": 0,
+      "recall_at_3": 0,
+      "recall_at_5": 0,
+      "reciprocal_rank": 0.0,
+      "retrieved_candidates_count": 2,
+      "retrieved_sources": [
+        {
+          "rank": 1,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016129,
+          "relevant": false
+        },
+        {
+          "rank": 2,
+          "type": "policy",
+          "source": "phase3_flex_4b449d.pdf",
+          "page": 3,
+          "distance": 0.5,
+          "rrf_score": 0.015873,
+          "relevant": false
+        }
+      ]
+    },
+    {
+      "id": "Q050",
+      "question": "How many days of annual scuba diving leave are granted to deep-sea oceanic engineers?",
+      "category": "insufficient_context",
+      "answerable": false,
+      "expected_status": "insufficient_context",
+      "actual_status": "insufficient_context",
+      "first_relevant_rank": null,
+      "recall_at_1": 0,
+      "recall_at_3": 0,
+      "recall_at_5": 0,
+      "reciprocal_rank": 0.0,
+      "retrieved_candidates_count": 3,
+      "retrieved_sources": [
+        {
+          "rank": 1,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016393,
+          "relevant": false
+        },
+        {
+          "rank": 2,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.015873,
+          "relevant": false
+        },
+        {
+          "rank": 3,
+          "type": "policy",
+          "source": "flexible_work_faqs.pdf",
+          "page": 1,
+          "distance": 0.5,
+          "rrf_score": 0.016129,
+          "relevant": false
+        }
+      ]
+    }
+  ]
+}

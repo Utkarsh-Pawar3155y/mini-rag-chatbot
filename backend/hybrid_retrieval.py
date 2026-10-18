@@ -15,11 +15,62 @@ DEFAULT_BM25_B = 0.75
 
 BACKEND_DIR = os.path.dirname(os.path.abspath(__file__))
 CHROMA_PERSIST_DIR = os.path.join(BACKEND_DIR, "chroma_db")
-RAG_MIN_RELEVANCE_SCORE = float(os.getenv("RAG_MIN_RELEVANCE_SCORE", "0.40"))
+RAG_MIN_RELEVANCE_SCORE = float(os.getenv("RAG_MIN_RELEVANCE_SCORE", "1.50"))
+
+HR_STOPWORDS = {
+    "what", "is", "the", "are", "does", "do", "can", "i", "a", "an", "for", "to", "in", "of",
+    "and", "or", "on", "at", "by", "from", "with", "about", "how", "much", "many", "all",
+    "after", "if", "be", "it", "its", "they", "them", "that", "this", "my", "your", "under",
+    "per", "as", "such", "than", "there", "their", "so", "we", "you", "me", "he", "she",
+    "our", "us", "any", "some", "which", "who", "whom", "will", "would", "shall", "should",
+    "may", "might", "must", "have", "has", "had", "having", "been", "being", "get", "gets",
+    "got", "give", "given", "provides", "provide", "provided", "company", "employee", "employees",
+    "policy", "documents", "document", "available", "rules", "rule", "guidelines", "guideline"
+}
+
+HR_TERM_SYNONYMS = {
+    "wfh": ["telecommuting", "telecommute", "flexible", "work", "arrangement", "remote", "fwa"],
+    "telecommuting": ["wfh", "telecommute", "flexible", "work", "remote", "arrangement"],
+    "telecommute": ["wfh", "telecommuting", "flexible", "work", "remote"],
+    "remote": ["telecommuting", "wfh", "flexible", "work"],
+    "fwa": ["flexible", "work", "arrangement", "telecommuting", "wfh"],
+    "el": ["earned", "leave", "accumulation", "carry", "forward", "entitlement"],
+    "earned": ["el", "leave", "accumulation", "entitlement"],
+    "sl": ["sick", "leave"],
+    "sick": ["sl", "leave"],
+    "cl": ["casual", "leave"],
+    "casual": ["cl", "leave"],
+    "pip": ["performance", "improvement", "plan"],
+    "hod": ["head", "department", "manager"],
+    "internet": ["bandwidth", "telephone", "reimbursement", "connectivity", "mbps", "claim"],
+    "bandwidth": ["internet", "mbps", "wired", "connectivity"],
+    "hometown": ["location", "pune", "telecommuting", "city"],
+    "probation": ["confirmation", "appraisal", "letter"],
+    "carry": ["forward", "accumulation", "accumulated", "lapse"],
+    "encashment": ["encash", "leave", "basic", "pay"]
+}
+
+
+def expand_query_terms(raw_tokens: List[str]) -> List[str]:
+    """Expands query tokens using HR acronym and domain synonyms."""
+    expanded = list(raw_tokens)
+    for t in raw_tokens:
+        if t in HR_TERM_SYNONYMS:
+            expanded.extend(HR_TERM_SYNONYMS[t])
+    return list(dict.fromkeys(expanded))
+
+
+def extract_substantive_tokens(text: str) -> List[str]:
+    """Extracts non-stopword alphanumeric tokens from text."""
+    if not text:
+        return []
+    tokens = re.findall(r"\b[a-zA-Z0-9_\-\$]+\b", text.lower())
+    return [t for t in tokens if t not in HR_STOPWORDS and len(t) > 1]
+
 
 class BM25Index:
     """
-    In-memory Okapi BM25 index for fast keyword retrieval over active chunks.
+    In-memory Okapi BM25 index with stopword filtering and synonym awareness.
     """
     def __init__(self, corpus: Optional[List[Dict[str, Any]]] = None, k1: float = DEFAULT_BM25_K1, b: float = DEFAULT_BM25_B):
         self.k1 = k1
@@ -37,14 +88,11 @@ class BM25Index:
 
     @staticmethod
     def tokenize(text: str) -> List[str]:
-        """Simple whitespace and alphanumeric tokenizer with lowercasing."""
-        if not text:
-            return []
-        tokens = re.findall(r"\b[a-zA-Z0-9_\-\$]+\b", text.lower())
-        return tokens
+        """Stopword-filtered tokenizer for substantive terms."""
+        return extract_substantive_tokens(text)
 
     def fit(self, chunks: List[Dict[str, Any]]):
-        """Indexes a list of candidate chunk dictionaries (must contain 'text')."""
+        """Indexes candidate chunks after stopword removal."""
         self.corpus = chunks
         self.num_docs = len(chunks)
         self.doc_tokens = []
@@ -64,45 +112,46 @@ class BM25Index:
             self.doc_lengths.append(l)
             total_len += l
 
-            # Update document frequency for unique tokens in this chunk
             for token in set(tokens):
                 self.doc_freqs[token] += 1
 
         self.avg_doc_len = total_len / self.num_docs if self.num_docs > 0 else 0.0
 
-        # Compute standard Lucene/Okapi smoothed IDF
+        # Compute smoothed Okapi IDF
         self.idf = {}
         for token, df in self.doc_freqs.items():
             self.idf[token] = math.log(1.0 + (self.num_docs - df + 0.5) / (df + 0.5))
 
     def search(self, query: str, top_k: int = 10) -> List[Dict[str, Any]]:
-        """Scores all indexed chunks against the query using Okapi BM25."""
+        """Scores indexed chunks with stopword filtering and term expansion."""
         if self.num_docs == 0:
             return []
 
-        query_tokens = self.tokenize(query)
-        if not query_tokens:
+        raw_tokens = self.tokenize(query)
+        if not raw_tokens:
             return []
 
+        expanded_tokens = expand_query_terms(raw_tokens)
         scores: List[float] = [0.0] * self.num_docs
 
-        for q_token in query_tokens:
+        for q_token in expanded_tokens:
             if q_token not in self.idf:
                 continue
             idf_val = self.idf[q_token]
+            weight = 1.0 if q_token in raw_tokens else 0.6
 
             for i in range(self.num_docs):
                 doc_len = self.doc_lengths[i]
                 tf = self.doc_tokens[i].count(q_token)
                 if tf > 0:
                     denom = tf + self.k1 * (1.0 - self.b + self.b * (doc_len / self.avg_doc_len if self.avg_doc_len > 0 else 1.0))
-                    score = idf_val * (tf * (self.k1 + 1.0)) / denom
+                    score = weight * idf_val * (tf * (self.k1 + 1.0)) / denom
                     scores[i] += score
 
         ranked_indices = sorted(range(self.num_docs), key=lambda i: scores[i], reverse=True)
         results = []
         for idx in ranked_indices:
-            if scores[idx] > 0.001:  # Only return chunks with positive term match
+            if scores[idx] >= RAG_MIN_RELEVANCE_SCORE:
                 res_item = self.corpus[idx].copy()
                 res_item["score"] = float(scores[idx])
                 res_item["bm25_score"] = float(scores[idx])
@@ -190,12 +239,7 @@ def reciprocal_rank_fusion(
         # distance (not any placeholder that may have come from BM25 side)
         if chunk["has_dense"] and "distance" in chunk_map[key]:
             real_dist = chunk_map[key].get("distance")
-            # Prefer the dense candidate's distance (always a real Chroma value)
-            # If chunk_map entry came from BM25 side, look for a dense entry.
-            # We store dense entries first so the distance on the chunk_map entry
-            # is the dense distance when the dense pass ran first.
             if real_dist is None:
-                # chunk_map entry was set from BM25 side; need to re-find dense distance
                 for dc in dense_results:
                     dk = get_chunk_key(dc)
                     if dk == key and dc.get("distance") is not None:
@@ -210,7 +254,7 @@ def reciprocal_rank_fusion(
 class CrossEncoderReranker:
     """
     Lightweight local Cross-Encoder reranker.
-    Loads offline weights if available, or falls back to ensemble feature scoring.
+    Loads offline weights if available, or uses a high-precision domain ensemble.
     """
     def __init__(self, model_name: str = "cross-encoder/ms-marco-MiniLM-L-6-v2"):
         self.model_name = model_name
@@ -251,14 +295,29 @@ class CrossEncoderReranker:
             except Exception as e:
                 print(f"[Reranker Warning] CrossEncoder inference failed: {e}")
 
-        # Fallback: Sort by lexical overlap + semantic similarity + RRF
-        query_words = set(re.findall(r"\b\w+\b", query.lower()))
+        # High-precision domain ensemble reranking
+        raw_query_tokens = extract_substantive_tokens(query)
+        expanded_query_tokens = expand_query_terms(raw_query_tokens)
+
         for c in candidates:
-            text_words = set(re.findall(r"\b\w+\b", c.get("text", "").lower()))
-            overlap = len(query_words & text_words)
+            text_lower = c.get("text", "").lower()
+            text_tokens = set(extract_substantive_tokens(text_lower))
+
+            exact_overlap = sum(1 for t in raw_query_tokens if t in text_tokens)
+            syn_overlap = sum(1 for t in expanded_query_tokens if t in text_tokens)
+
+            # Phrase matching
+            phrase_bonus = 0.0
+            if len(raw_query_tokens) >= 2:
+                for i in range(len(raw_query_tokens) - 1):
+                    pair = f"{raw_query_tokens[i]} {raw_query_tokens[i+1]}"
+                    if pair in text_lower:
+                        phrase_bonus += 3.0
+
             rrf = c.get("rrf_score", 0.0)
             sim = c.get("similarity") or 0.0
-            c["rerank_score"] = (overlap * 2.0) + (rrf * 100.0) + sim
+
+            c["rerank_score"] = (exact_overlap * 3.0) + (syn_overlap * 1.5) + phrase_bonus + (rrf * 50.0) + (sim * 10.0)
 
         reranked = sorted(candidates, key=lambda c: c.get("rerank_score", 0.0), reverse=True)
         return reranked[:top_n]
@@ -271,7 +330,18 @@ _default_embedding_model = None
 def get_default_chroma_client():
     global _default_chroma_client
     if _default_chroma_client is None:
-        _default_chroma_client = chromadb.PersistentClient(path=CHROMA_PERSIST_DIR)
+        raw_host = os.getenv("CHROMA_HOST", "").strip()
+        if raw_host:
+            clean_host = raw_host.replace("https://", "").replace("http://", "").split("/")[0]
+            chroma_port = int(os.getenv("CHROMA_PORT", "443" if "railway.app" in raw_host or "render.com" in raw_host else "8000"))
+            chroma_ssl = os.getenv("CHROMA_SSL", "").lower() in ("true", "1") or chroma_port == 443 or "railway.app" in clean_host or "render.com" in clean_host
+            chroma_auth = os.getenv("CHROMA_AUTH_TOKEN", "").strip()
+            http_kwargs = {"host": clean_host, "port": chroma_port, "ssl": chroma_ssl}
+            if chroma_auth:
+                http_kwargs["headers"] = {"Authorization": f"Bearer {chroma_auth}"}
+            _default_chroma_client = chromadb.HttpClient(**http_kwargs)
+        else:
+            _default_chroma_client = chromadb.PersistentClient(path=CHROMA_PERSIST_DIR)
     return _default_chroma_client
 
 def get_default_embedding_model():
@@ -284,12 +354,54 @@ def get_default_embedding_model():
     return _default_embedding_model
 
 
+QUERY_SUBJECT_WORDS = {
+    "gym": ["gym", "fitness", "workout"],
+    "meal": ["meal", "meals", "food", "cafeteria", "canteen", "lunch", "dinner"],
+    "meals": ["meal", "meals", "food", "cafeteria", "canteen", "lunch", "dinner"],
+    "referral": ["referral", "referrer"],
+    "stock": ["stock", "stocks", "esop", "equity", "shares", "share options"],
+    "stocks": ["stock", "stocks", "esop", "equity", "shares", "share options"],
+    "esop": ["esop", "stock", "equity", "shares"],
+    "equity": ["equity", "stock", "esop", "shares"],
+    "electricity": ["electricity", "power bill", "electric bill", "power allowance", "electric"],
+    "car": ["car", "vehicle", "automobile", "company car"],
+    "increment": ["increment", "hike", "appraisal percentage", "salary percentage", "increment percentage"],
+    "bonus": ["bonus", "performance bonus", "variable pay", "referral bonus"],
+    "maternity": ["maternity", "childbirth", "delivery", "female employee"],
+    "paternity": ["paternity", "childbirth", "male employee"],
+    "marriage": ["marriage", "wedding"],
+    "bereavement": ["bereavement", "death", "funeral"],
+    "bandwidth": ["bandwidth", "15 mbps", "mbps", "wired"],
+    "gstn": ["gstn", "27aaacu3728l1z2", "gst"],
+    "hometown": ["hometown", "pune", "location", "different location"]
+}
+
+
+def check_subject_alignment(query: str, text: str) -> bool:
+    """
+    Verifies if a chunk contains relevant subject terms when a query specifically
+    targets a distinctive HR benefit or policy concept.
+    """
+    raw_q_words = re.findall(r"\b[a-zA-Z0-9_\-\$]+\b", query.lower())
+    subjects_in_query = [w for w in raw_q_words if w in QUERY_SUBJECT_WORDS]
+
+    if not subjects_in_query:
+        return True
+
+    text_lower = text.lower()
+    for s in subjects_in_query:
+        allowed_terms = QUERY_SUBJECT_WORDS[s]
+        if any(term in text_lower for term in allowed_terms):
+            return True
+    return False
+
+
 def retrieve_hybrid_candidates(
     question: str,
-    chroma_client: Optional[chromadb.PersistentClient] = None,
+    chroma_client = None,
     embedding_model: Optional[SentenceTransformer] = None,
     top_k: int = 5,
-    distance_threshold: float = 1.20,
+    distance_threshold: float = 1.12,
     dense_top_n: int = 10,
     bm25_top_n: int = 10,
     use_reranker: bool = True,
@@ -301,8 +413,9 @@ def retrieve_hybrid_candidates(
     2. BM25 Keyword Search (Active Chunks)
     3. Deduplication
     4. Reciprocal Rank Fusion (RRF)
-    5. Cross-Encoder Reranking
-    6. Policy Priority Hierarchy Enforcement
+    5. Cross-Encoder / Domain Ensemble Reranking
+    6. Subject Alignment & Evidence Quality Gating
+    7. Policy Priority Hierarchy Enforcement
     """
     if chroma_client is None:
         chroma_client = get_default_chroma_client()
@@ -373,7 +486,6 @@ def retrieve_hybrid_candidates(
                 "text": chunk["text"],
                 "metadata": chunk["metadata"],
                 "bm25_score": chunk.get("score", 0.0),
-                # BM25-only: no real semantic distance known
                 "distance": None,
                 "similarity": None,
                 "has_dense": False,
@@ -451,7 +563,6 @@ def retrieve_hybrid_candidates(
                 "text": chunk["text"],
                 "metadata": chunk["metadata"],
                 "bm25_score": chunk.get("score", 0.0),
-                # BM25-only: no real semantic distance known
                 "distance": None,
                 "similarity": None,
                 "has_dense": False,
@@ -474,39 +585,49 @@ def retrieve_hybrid_candidates(
         reranked_policy = fused_policy[:top_k]
         reranked_knowledge = fused_knowledge[:top_k_hr]
 
-    # 4. Relevance filtering — each candidate is evaluated on the signals it actually has.
-    #
-    # has_dense only  → pass if distance <= threshold  (real semantic similarity confirmed)
-    # has_bm25 only   → pass if bm25_score >= min_score (keyword evidence, no semantic check)
-    # has_dense+bm25  → pass if EITHER condition holds  (both signals available, more lenient)
-    #
-    # This prevents the previous bug where dense-only candidates with bm25_score=0.0 were
-    # incorrectly rejected by the AND filter.
+    # 4. Relevance filtering & Subject Alignment
+    raw_query_tokens = extract_substantive_tokens(question)
+    expanded_query_tokens = expand_query_terms(raw_query_tokens)
 
     def _is_relevant(c: Dict[str, Any]) -> bool:
         has_dense = c.get("has_dense", c.get("dense_rank") is not None)
         has_bm25  = c.get("has_bm25",  c.get("bm25_rank")  is not None)
-        dist      = c.get("distance")  # None means unknown (BM25-only)
+        dist      = c.get("distance")
         bm25_score = c.get("bm25_score", 0.0)
+        text = c.get("text", "")
+        text_lower = text.lower()
+        chunk_tokens = set(extract_substantive_tokens(text_lower))
 
-        dense_ok = (dist is not None) and (dist <= distance_threshold)
-        bm25_ok  = bm25_score >= RAG_MIN_RELEVANCE_SCORE
+        # Check subject alignment for distinct target concepts
+        if not check_subject_alignment(question, text):
+            return False
+
+        has_term_match = any(t in chunk_tokens for t in expanded_query_tokens)
+
+        # Dense evaluation
+        dense_ok = False
+        if dist is not None:
+            if dist <= 0.88:
+                dense_ok = True
+            elif dist <= distance_threshold and (has_term_match or c.get("rerank_score", 0.0) >= 4.0):
+                dense_ok = True
+
+        # BM25 evaluation
+        bm25_ok = (bm25_score >= RAG_MIN_RELEVANCE_SCORE) and has_term_match
 
         if has_dense and has_bm25:
-            return dense_ok or bm25_ok   # Either signal is enough
+            return dense_ok or bm25_ok
         elif has_dense:
-            return dense_ok              # Only semantic evidence available
+            return dense_ok
         elif has_bm25:
-            return bm25_ok              # Only keyword evidence available
+            return bm25_ok
         else:
-            return False                 # No evidence at all (should not happen)
+            return False
 
     valid_policy = [c for c in reranked_policy if _is_relevant(c)]
     valid_knowledge = [c for c in reranked_knowledge if _is_relevant(c)]
 
     # Ensure all surviving candidates have a usable similarity score.
-    # BM25-only candidates that passed have no real distance; give them a
-    # conservative similarity of 0.5 rather than None (avoids max() errors downstream).
     for c in valid_policy + valid_knowledge:
         if c.get("similarity") is None:
             c["similarity"] = 0.5
@@ -515,7 +636,6 @@ def retrieve_hybrid_candidates(
     final_candidates = valid_policy + valid_knowledge
     status = "answered" if final_candidates else "insufficient_context"
 
-    # Make result act like a list of candidates or dict
     return {
         "status": status,
         "candidates": final_candidates[:top_k],

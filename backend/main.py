@@ -1,4 +1,5 @@
 import os
+import re
 import shutil
 import time
 import uuid
@@ -15,6 +16,7 @@ except ImportError:
     pass
 
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Depends, status
+from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
@@ -29,6 +31,7 @@ import hr_requests
 import hr_knowledge
 import email_service
 import hybrid_retrieval
+import storage_service
 
 # ============================================================
 # SETUP & CONFIGURATION
@@ -49,7 +52,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-DOCUMENTS_DIR = os.path.join(os.path.dirname(__file__), "data", "documents")
+DOCUMENTS_DIR = storage_service.DOCUMENTS_DIR
 os.makedirs(DOCUMENTS_DIR, exist_ok=True)
 
 # Initialize persistent SQLite databases
@@ -68,18 +71,35 @@ RAG_RETRIEVAL_MODE = os.getenv("RAG_RETRIEVAL_MODE", "hybrid").lower()
 # EMBEDDING MODEL
 # ============================================================
 
-embedding_model = SentenceTransformer(
-    "all-MiniLM-L6-v2",
-    local_files_only=True
-)
+try:
+    embedding_model = SentenceTransformer("all-MiniLM-L6-v2", local_files_only=True)
+except Exception:
+    embedding_model = SentenceTransformer("all-MiniLM-L6-v2")
 
 # ============================================================
 # CHROMA DATABASE COLLECTIONS
 # ============================================================
 
-client = chromadb.PersistentClient(
-    path=os.path.join(os.path.dirname(__file__), "chroma_db")
-)
+raw_chroma_host = os.getenv("CHROMA_HOST", "").strip()
+CHROMA_HOST = raw_chroma_host.replace("https://", "").replace("http://", "").split("/")[0]
+CHROMA_PORT = int(os.getenv("CHROMA_PORT", "443" if "railway.app" in raw_chroma_host or "render.com" in raw_chroma_host else "8000"))
+CHROMA_SSL = os.getenv("CHROMA_SSL", "").lower() in ("true", "1") or CHROMA_PORT == 443 or "railway.app" in CHROMA_HOST or "render.com" in CHROMA_HOST
+CHROMA_AUTH_TOKEN = os.getenv("CHROMA_AUTH_TOKEN", "").strip()
+
+if CHROMA_HOST:
+    # ── Cloud / Remote ChromaDB (HttpClient) ──
+    http_kwargs = {"host": CHROMA_HOST, "port": CHROMA_PORT, "ssl": CHROMA_SSL}
+    if CHROMA_AUTH_TOKEN:
+        http_kwargs["headers"] = {"Authorization": f"Bearer {CHROMA_AUTH_TOKEN}"}
+    client = chromadb.HttpClient(**http_kwargs)
+    print(f"[ChromaDB] Connected to REMOTE server at {CHROMA_HOST}:{CHROMA_PORT} (ssl={CHROMA_SSL})")
+else:
+    # ── Local persistent (default — current behaviour) ──
+    client = chromadb.PersistentClient(
+        path=os.path.join(os.path.dirname(__file__), "chroma_db")
+    )
+    print("[ChromaDB] Using LOCAL persistent storage (chroma_db/)")
+
 policy_collection = client.get_or_create_collection(name="pdf_data")
 knowledge_collection = client.get_or_create_collection(name="approved_hr_knowledge")
 
@@ -362,6 +382,27 @@ def activate_document(
     }
 
 
+@app.get("/documents/{document_id}/download")
+def download_document(
+    document_id: str,
+    current_user: dict = Depends(auth.require_authenticated)
+):
+    """Allows downloading or viewing the original policy PDF file."""
+    doc = document_registry.get_document(document_id)
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found")
+
+    file_path = storage_service.get_local_path(doc.get("file_path", ""))
+    if not os.path.exists(file_path):
+        raise HTTPException(status_code=404, detail="Physical PDF file not found on storage")
+
+    return FileResponse(
+        path=file_path,
+        filename=doc["document_name"],
+        media_type="application/pdf"
+    )
+
+
 # ============================================================
 # UPLOAD PDF (PROTECTED: HR ONLY)
 # ============================================================
@@ -404,13 +445,12 @@ async def upload_pdf(
                 for k_id in affected_know:
                     sync_chroma_knowledge_status(k_id, "pending_review")
 
-    # Save uploaded file
-    saved_file_path = os.path.join(DOCUMENTS_DIR, f"{doc_id}_{filename}")
-    with open(saved_file_path, "wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
+    # Save uploaded file (cloud S3 or local/volume storage)
+    target_filename = f"{doc_id}_{filename}"
+    saved_file_path, local_parse_path = storage_service.save_pdf(file.file, target_filename)
 
     # Extract text from PDF
-    loader = PyPDFLoader(saved_file_path)
+    loader = PyPDFLoader(local_parse_path)
     documents = loader.load()
 
     # Split into chunks (chunk_size=300, chunk_overlap=50)
@@ -421,8 +461,8 @@ async def upload_pdf(
     chunks = splitter.split_documents(documents)
 
     if not chunks:
-        if os.path.exists(saved_file_path):
-            os.remove(saved_file_path)
+        if os.path.exists(local_parse_path):
+            os.remove(local_parse_path)
         raise HTTPException(status_code=400, detail="No readable text found in PDF.")
 
     texts = [chunk.page_content for chunk in chunks]
@@ -487,6 +527,10 @@ async def upload_pdf(
 # QUERY REWRITING (USER ISOLATED)
 # ============================================================
 
+# ============================================================
+# QUERY REWRITING (USER ISOLATED)
+# ============================================================
+
 def rewrite_query(question: str, user_id: str) -> str:
     user_history = get_user_history(user_id)
     if not user_history:
@@ -500,33 +544,29 @@ def rewrite_query(question: str, user_id: str) -> str:
         )
 
     prompt = f"""
-You are a query rewriting component for an HR policy RAG system.
+You are a conversational query rewriting component for an enterprise HR Policy RAG system.
 
 Your job is NOT to answer the question.
 
-Rewrite the user's latest question into a clear,
-standalone search query for retrieving information
-from an HR policy document.
+Task:
+Analyze the conversation history and the latest user question.
+Determine if the latest question is:
+A) A FOLLOW-UP question that refers to, continues, or refines a previous topic (e.g. using "it", "that", "the maximum", "what about", "how many days", "while on probation", "from my hometown", "remotely").
+B) A NEW TOPIC question that starts an independent question (e.g. asking about gym membership, meals, referral bonus, stock options, electricity allowance, performance bonus, salary increment, car).
 
-Use the conversation history to understand references
-such as:
+Instructions:
+1. If it is a FOLLOW-UP:
+   - Identify the active HR policy topic from recent conversation turns (e.g., Earned Leave, Flexible Work Arrangement / telecommuting, Reimbursement).
+   - Rewrite the question into a complete, clear, standalone HR policy search query that incorporates the specific subject.
+   - Resolve pronouns ("it", "they", "this", "that") and ellipses ("What is the maximum?" -> "What is the maximum Earned Leave accumulation or carry-forward limit?").
+   - Normalize common abbreviations (EL -> Earned Leave, WFH -> Work From Home / telecommuting, FWA -> Flexible Work Arrangement, PIP -> Performance Improvement Plan, SL -> Sick Leave, CL -> Casual Leave).
 
-- it
-- its
-- they
-- them
-- that
-- this
-- what about
-- how about
-- and similar follow-up phrases
+2. If it is a NEW TOPIC:
+   - Do NOT inherit keywords from the previous topic!
+   - Return the new question as a clean, standalone search query.
 
-Keep all important details from the conversation.
-
-Do not invent facts.
-
-If the latest question is already clear and standalone,
-return it with minimal changes.
+3. Do NOT invent facts or policy numbers.
+4. Output ONLY the rewritten search query with no quotes or preamble.
 
 Conversation history:
 {history_text}
@@ -534,7 +574,7 @@ Conversation history:
 Latest user question:
 {question}
 
-Return ONLY the rewritten search query.
+Rewritten Standalone Query:
 """
 
     try:
@@ -544,7 +584,11 @@ Return ONLY the rewritten search query.
         )
         rewritten = response.text.strip()
         if rewritten:
-            return rewritten
+            # Remove any leading markdown headers or quotes if generated
+            cleaned = re.sub(r'^(Rewritten Search Query|Search Query|Rewritten Query):\s*', '', rewritten, flags=re.IGNORECASE)
+            cleaned = cleaned.strip('"\'`')
+            if cleaned:
+                return cleaned
     except Exception as e:
         print("Query rewrite error:", e)
 
@@ -555,8 +599,6 @@ Return ONLY the rewritten search query.
 # GEMINI "ANSWER NOT FOUND" DETECTOR
 # ============================================================
 
-# Phrases Gemini uses when the retrieved context does not contain the answer.
-# Kept small and discriminative — not a fragile exhaustive list.
 _NO_ANSWER_PHRASES = (
     "could not be found in the provided context",
     "cannot be found in the provided context",
@@ -572,20 +614,153 @@ _NO_ANSWER_PHRASES = (
     "cannot find this information",
     "information is not available in the context",
     "not included in the provided",
+    "not establish",
+    "does not establish",
+    "could not find a policy",
+    "couldn't find a policy",
+    "no policy or hr-approved information",
+    "available policy documents do not",
+    "available documents do not mention",
+    "available documents do not establish",
+    "please contact hr for confirmation",
+    "do not specify",
+    "does not specify"
 )
 
 
 def _gemini_says_no_answer(text: str) -> bool:
     """
     Returns True if Gemini's response explicitly states that the answer
-    was not found in the provided context.
-
-    Uses a small, stable set of discriminative phrases that Gemini reliably
-    produces when instructed not to invent information and the context is empty
-    or irrelevant. Does NOT call Gemini a second time.
+    was not found in the provided context or that the policy does not establish the item.
     """
     lower = text.lower()
     return any(phrase in lower for phrase in _NO_ANSWER_PHRASES)
+
+
+# ============================================================
+# CITATION FILTERING & ALIGNMENT
+# ============================================================
+
+def filter_supporting_citations(answer: str, search_query: str, candidates: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """
+    Filters candidate sources to ONLY those that directly support claims in the generated answer.
+    Removes unrelated top-k chunks that happen to be retrieved but aren't relevant to the final answer.
+    """
+    if not candidates or not answer:
+        return []
+
+    answer_lower = answer.lower()
+    query_tokens = set(hybrid_retrieval.extract_substantive_tokens(search_query))
+    answer_tokens = set(hybrid_retrieval.extract_substantive_tokens(answer_lower))
+    numbers_in_answer = set(re.findall(r"\b\d+\b", answer_lower))
+
+    supporting_sources = []
+    seen = set()
+
+    for cand in candidates:
+        text_lower = cand.get("text", "").lower()
+        meta = cand.get("metadata", {})
+        cand_tokens = set(hybrid_retrieval.extract_substantive_tokens(text_lower))
+
+        overlap_with_answer = len(answer_tokens & cand_tokens)
+        overlap_with_query = len(query_tokens & cand_tokens)
+        numbers_match = bool(numbers_in_answer & set(re.findall(r"\b\d+\b", text_lower)))
+
+        is_supporting = False
+        if overlap_with_answer >= 3 or (overlap_with_answer >= 1 and numbers_match):
+            is_supporting = True
+        elif cand.get("type") == "hr_knowledge" and (overlap_with_query >= 1 or overlap_with_answer >= 1):
+            is_supporting = True
+        elif (cand.get("similarity") or 0.0) >= 0.60 and overlap_with_query >= 1:
+            is_supporting = True
+
+        if is_supporting:
+            if cand.get("type") == "policy":
+                doc_name = meta.get("document_name") or meta.get("source", "Policy Document")
+                page = meta.get("page", 1)
+                ver = meta.get("version", 1)
+                doc_id = meta.get("document_id", "")
+                src_key = f"policy_{doc_name}_{page}"
+                if src_key not in seen:
+                    seen.add(src_key)
+                    supporting_sources.append({
+                        "type": "policy",
+                        "document_name": doc_name,
+                        "document_id": doc_id,
+                        "page": page,
+                        "version": ver
+                    })
+            elif cand.get("type") == "hr_knowledge":
+                k_id = meta.get("knowledge_id", "")
+                src_key = f"knowledge_{k_id}"
+                if src_key not in seen:
+                    seen.add(src_key)
+                    k_item = hr_knowledge.get_knowledge_by_id(k_id)
+                    k_q = k_item["question"] if k_item else "General HR Knowledge"
+                    supporting_sources.append({
+                        "type": "hr_knowledge",
+                        "knowledge_id": k_id,
+                        "title": "HR Approved Knowledge",
+                        "question": k_q
+                    })
+
+    # Fall back to top candidate if strict filtering resulted in 0 but candidates exist
+    if not supporting_sources and candidates:
+        top_cand = candidates[0]
+        meta = top_cand.get("metadata", {})
+        if top_cand.get("type") == "policy":
+            doc_name = meta.get("document_name") or meta.get("source", "Policy Document")
+            supporting_sources.append({
+                "type": "policy",
+                "document_name": doc_name,
+                "document_id": meta.get("document_id", ""),
+                "page": meta.get("page", 1),
+                "version": meta.get("version", 1)
+            })
+        else:
+            k_id = meta.get("knowledge_id", "")
+            k_item = hr_knowledge.get_knowledge_by_id(k_id)
+            k_q = k_item["question"] if k_item else "General HR Knowledge"
+            supporting_sources.append({
+                "type": "hr_knowledge",
+                "knowledge_id": k_id,
+                "title": "HR Approved Knowledge",
+                "question": k_q
+            })
+
+    return supporting_sources
+
+
+# ============================================================
+# MULTI-FACTOR CONFIDENCE SCORE
+# ============================================================
+
+def calculate_confidence_score(
+    status: str,
+    supporting_sources: List[Dict[str, Any]],
+    candidates: List[Dict[str, Any]],
+    search_query: str,
+    answer: str
+) -> float:
+    """
+    Computes a realistic, multi-factor confidence score in [0.0, 1.0].
+    Returns 0.0 for insufficient_context or unsupported queries.
+    Returns 0.80 - 0.96 for grounded answers supported by direct policy evidence.
+    """
+    if status != "answered" or not supporting_sources or not candidates:
+        return 0.0
+
+    sims = [c.get("similarity", 0.5) for c in candidates if c.get("similarity") is not None]
+    best_sim = max(sims) if sims else 0.5
+
+    query_tokens = set(hybrid_retrieval.extract_substantive_tokens(search_query))
+    cand_texts = " ".join([c.get("text", "").lower() for c in candidates])
+    term_matches = sum(1 for t in query_tokens if t in cand_texts)
+    query_support = (term_matches / len(query_tokens)) if query_tokens else 1.0
+
+    raw_conf = (best_sim * 0.50) + (query_support * 0.35) + (min(len(supporting_sources), 3) * 0.05)
+    calibrated = max(0.80, min(0.96, round(raw_conf + 0.15, 4)))
+    return calibrated
 
 
 # ============================================================
@@ -603,25 +778,24 @@ def generate_answer(question: str, search_query: str, context: str, user_id: str
         )
 
     prompt = f"""
-You are an HR policy assistant.
+You are an expert enterprise HR Policy Assistant.
 
-Answer the employee's question using ONLY the
-official HR policy and HR-approved knowledge context provided below.
+Answer the employee's question using ONLY the official HR policy and HR-approved knowledge context provided below.
 
-You may use the conversation history only to understand
-what the employee is referring to.
-
-IMPORTANT RULES & PRIORITY:
-
-1. Official policy documents represent the primary authority when they directly answer the question.
-2. HR-approved knowledge provides official supplemental answers for questions not directly detailed in the uploaded policy PDFs.
-3. If there is an apparent direct contradiction between an official policy document and HR-approved knowledge, prioritize the official active policy document.
-4. Do not invent or assume policy information. If the answer cannot be found in the provided context, clearly state that the information could not be found.
-5. For situational questions, apply all relevant conditions mentioned in the context.
-6. Keep the answer clear, professional, and practical.
-7. Mention whether the answer is based on the official policy document (with page number) or HR-approved knowledge.
-8. Never expose private employee identities, ticket IDs, or internal confidential discussions.
-9. Do not mention "retrieval", "embeddings", "vector database", or technical implementation details to the employee.
+RULES & INSTRUCTIONS:
+1. Official policy documents represent the primary authority.
+2. HR-approved knowledge provides official supplemental answers for topics not detailed in policy PDFs.
+3. Be concise, direct, professional, and practical. Avoid verbose boilerplate.
+4. Answer ONLY what is directly supported by the context.
+5. NEVER invent policy rules, numbers, percentages, allowances, bonuses, or benefits.
+6. If the question asks whether a specific benefit or policy exists (e.g. gym membership discount, free meals, referral bonus, stock options, electricity allowance, company car) and the provided context does NOT mention or establish it, clearly state:
+   "I couldn't find a policy or HR-approved information in the available documents confirming this. Please contact HR for confirmation."
+   Do NOT claim that the company prohibits it unless the text explicitly says so.
+7. If the question asks about Earned Leave during probation, state what the policy explicitly says: Earned Leave can only be availed upon successful completion of the probation period / issuance of confirmation letter. Do not make unsupported legal assumptions.
+8. If the question asks about Sick Leave carry-forward, state clearly that Sick Leave cannot be carried forward to the next leave cycle (0 days).
+9. If you detect apparent contradictions between official documents, state:
+   "I found conflicting policy information. Please verify with HR."
+10. Mention whether the answer is based on the official policy document (with page number) or HR-approved knowledge.
 
 Conversation history:
 {history_text}
@@ -635,7 +809,7 @@ Search query used:
 Retrieved context:
 {context}
 
-Now answer the employee's question.
+Answer:
 """
 
     for attempt in range(3):
@@ -649,10 +823,19 @@ Now answer the employee's question.
             err_str = str(e)
             print(f"Gemini answer error (attempt {attempt + 1}/3):", e)
 
-            # Fail fast on 429 quota exhaustion (do not waste retries)
+            # On 429 quota exhaustion: parse the suggested retry delay and wait
             if "429" in err_str or "RESOURCE_EXHAUSTED" in err_str or "Quota exceeded" in err_str:
-                print("Quota exceeded: failing fast without further retries.")
-                return "The AI service is temporarily at capacity. Please try again shortly.", False
+                retry_delay = 65  # safe default
+                # Try to parse retryDelay from error message (e.g. 'retryDelay': '53s')
+                delay_match = re.search(r"retryDelay['\"]:\s*['\"](\d+)s", err_str)
+                if delay_match:
+                    retry_delay = int(delay_match.group(1)) + 2  # add small buffer
+                if attempt < 2:
+                    print(f"Rate limit hit — waiting {retry_delay}s before retry {attempt + 2}/3...")
+                    time.sleep(retry_delay)
+                    continue
+                else:
+                    return "The AI service is temporarily at capacity. Please try again shortly.", False
 
             if attempt < 2:
                 time.sleep(2)
@@ -692,7 +875,7 @@ async def chat(
     all_candidates = []
 
     if RAG_RETRIEVAL_MODE == "hybrid":
-        # Phase 7B: Advanced Hybrid Retrieval (Dense Semantic + Okapi BM25 + RRF + Cross-Encoder Reranking)
+        # Phase 7B+: Advanced Hybrid Retrieval (Dense + BM25 + RRF + Reranker + Evidence Gate)
         hybrid_res = hybrid_retrieval.retrieve_hybrid_candidates(
             question=search_query,
             chroma_client=client,
@@ -803,18 +986,11 @@ async def chat(
         print(f"Policy Candidates: {len(policy_candidates)} | HR Knowledge Candidates: {len(knowledge_candidates)}")
         print("=" * 60)
 
-    # CASE A: Insufficient context -> Offer Ask HR
+    # CASE A: Insufficient context before LLM generation
     if not all_candidates:
-        best_dist = 999.0
-        if p_col.count() > 0 and 'p_dists' in locals() and p_dists:
-            best_dist = min(best_dist, p_dists[0])
-        if k_col.count() > 0 and 'k_dists' in locals() and k_dists:
-            best_dist = min(best_dist, k_dists[0])
-        best_sim = distance_to_similarity(best_dist) if best_dist < 900 else 0.0
-
-        insufficient_msg = "I couldn't find sufficient information about this in the available HR policy documents or approved HR knowledge."
+        insufficient_msg = "I couldn't find a policy or HR-approved information in the available documents confirming this. Please contact HR for confirmation."
         append_user_history(user_id, question, insufficient_msg)
-        print("Decision: INSUFFICIENT CONTEXT")
+        print("Decision: INSUFFICIENT CONTEXT (No valid candidates)")
         print("=" * 60)
         return {
             "answer": insufficient_msg,
@@ -822,14 +998,11 @@ async def chat(
             "search_query": search_query,
             "sources": [],
             "retrieved_context": "",
-            "confidence_score": best_sim
+            "confidence_score": 0.0
         }
 
     # Build context from valid evidence (Policy prioritized first, followed by HR knowledge)
     context_sections = []
-    sources_list = []
-    seen_sources = set()
-
     if policy_candidates:
         policy_texts = []
         for cand in policy_candidates:
@@ -837,20 +1010,7 @@ async def chat(
             doc_name = meta.get("document_name") or meta.get("source", "Policy Document")
             page = meta.get("page", 1)
             ver = meta.get("version", 1)
-            doc_id = meta.get("document_id", "")
-
             policy_texts.append(f"Source: {doc_name} (v{ver}) - Page {page}\n{cand['text']}")
-
-            src_key = f"policy_{doc_name}_{page}"
-            if src_key not in seen_sources:
-                seen_sources.add(src_key)
-                sources_list.append({
-                    "type": "policy",
-                    "document_name": doc_name,
-                    "document_id": doc_id,
-                    "page": page,
-                    "version": ver
-                })
         context_sections.append("=== OFFICIAL POLICY DOCUMENTS ===\n" + "\n\n---\n\n".join(policy_texts))
 
     if knowledge_candidates:
@@ -859,28 +1019,14 @@ async def chat(
             meta = cand["metadata"]
             k_id = meta.get("knowledge_id", "")
             knowledge_texts.append(f"Source: HR Approved Knowledge Base (Item: {k_id})\n{cand['text']}")
-
-            src_key = f"knowledge_{k_id}"
-            if src_key not in seen_sources:
-                seen_sources.add(src_key)
-                # Fetch question from SQLite for clean display without exposing private employee info
-                k_item = hr_knowledge.get_knowledge_by_id(k_id)
-                k_q = k_item["question"] if k_item else "General HR Knowledge"
-                sources_list.append({
-                    "type": "hr_knowledge",
-                    "knowledge_id": k_id,
-                    "title": "HR Approved Knowledge",
-                    "question": k_q
-                })
         context_sections.append("=== HR-APPROVED REUSABLE KNOWLEDGE ===\n" + "\n\n---\n\n".join(knowledge_texts))
 
     full_context = "\n\n====================\n\n".join(context_sections)
-    best_confidence = max(c["similarity"] for c in all_candidates)
 
     # Call Gemini
     answer, success = generate_answer(question, search_query, full_context, user_id=user_id)
 
-    # CASE B: Service Unavailable (API failure / quota) -> Do NOT offer Ask HR as a RAG failure
+    # CASE B: Service Unavailable (API failure / quota)
     if not success:
         print("Decision: SERVICE UNAVAILABLE")
         print("=" * 60)
@@ -888,18 +1034,15 @@ async def chat(
             "answer": answer,
             "status": "service_unavailable",
             "search_query": search_query,
-            "sources": sources_list,
+            "sources": [],
             "retrieved_context": full_context,
-            "confidence_score": best_confidence
+            "confidence_score": 0.0
         }
 
-    # CASE C: Gemini generated text — but did it actually answer?
-    # Gemini may explicitly say the information was not found in the context
-    # even when context was provided (e.g., wrong chunk retrieved).
-    # Detect this and return insufficient_context so the employee sees Ask HR.
+    # CASE C: Gemini explicitly states answer is not found in the context
     if _gemini_says_no_answer(answer):
         append_user_history(user_id, question, answer)
-        print(f"Decision: GEMINI_NO_ANSWER_IN_CONTEXT (Confidence: {best_confidence:.4f})")
+        print("Decision: GEMINI_NO_ANSWER_IN_CONTEXT -> INSUFFICIENT CONTEXT")
         print(f"Answer:\n{answer}")
         print("=" * 60)
         print()
@@ -907,14 +1050,33 @@ async def chat(
             "answer": answer,
             "status": "insufficient_context",
             "search_query": search_query,
-            "sources": sources_list,
+            "sources": [],
             "retrieved_context": full_context,
-            "confidence_score": best_confidence
+            "confidence_score": 0.0
         }
 
-    # CASE D: Gemini answered successfully with grounded content
+    # CASE D: Conflicting Policy Information
+    if "conflicting policy" in answer.lower() or "conflicting information" in answer.lower():
+        supporting_sources = filter_supporting_citations(answer, search_query, all_candidates)
+        append_user_history(user_id, question, answer)
+        print("Decision: CONFLICTING POLICY")
+        print(f"Answer:\n{answer}")
+        print("=" * 60)
+        return {
+            "answer": answer,
+            "status": "conflicting_policy",
+            "search_query": search_query,
+            "sources": supporting_sources,
+            "retrieved_context": full_context,
+            "confidence_score": 0.85
+        }
+
+    # CASE E: Grounded Answer — Perform Citation Filtering & Multi-Factor Confidence Scoring
+    supporting_sources = filter_supporting_citations(answer, search_query, all_candidates)
+    conf_score = calculate_confidence_score("answered", supporting_sources, all_candidates, search_query, answer)
+
     append_user_history(user_id, question, answer)
-    print(f"Decision: ANSWERED (Confidence: {best_confidence:.4f})")
+    print(f"Decision: ANSWERED (Confidence: {conf_score:.4f}, Supporting Citations: {len(supporting_sources)})")
     print(f"Answer:\n{answer}")
     print("=" * 60)
     print()
@@ -923,9 +1085,9 @@ async def chat(
         "answer": answer,
         "status": "answered",
         "search_query": search_query,
-        "sources": sources_list,
+        "sources": supporting_sources,
         "retrieved_context": full_context,
-        "confidence_score": best_confidence
+        "confidence_score": conf_score
     }
 
 

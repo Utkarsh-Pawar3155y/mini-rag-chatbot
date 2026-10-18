@@ -1,0 +1,4 @@
+botbuilder-core==4.16.2
+botbuilder-integration-aiohttp==4.16.2
+requests>=2.31.0
+python-dotenv>=1.0.0

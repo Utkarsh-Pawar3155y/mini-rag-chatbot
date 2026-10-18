@@ -4,19 +4,19 @@ import uuid
 from datetime import datetime, timezone
 from typing import Optional, List, Dict, Any
 
+from db_utils import get_connection, sql, dict_row, dict_rows, is_postgres
+
 DB_PATH = os.path.join(os.path.dirname(__file__), "data", "hr_knowledge.db")
 
 
-def get_db_connection() -> sqlite3.Connection:
-    os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    return conn
+def get_db_connection():
+    """Legacy helper — returns a context-managed connection."""
+    return get_connection(sqlite_path=DB_PATH, row_factory=True)
 
 
 def init_knowledge_db():
     """Initializes the SQLite database table for approved HR knowledge."""
-    with get_db_connection() as conn:
+    with get_connection(sqlite_path=DB_PATH) as conn:
         cursor = conn.cursor()
         cursor.execute(
             """
@@ -54,10 +54,10 @@ def create_knowledge_item(
     knowledge_id = f"know_{uuid.uuid4().hex[:12]}"
     now = datetime.now(timezone.utc).isoformat()
 
-    with get_db_connection() as conn:
+    with get_connection(sqlite_path=DB_PATH) as conn:
         cursor = conn.cursor()
         cursor.execute(
-            """
+            sql("""
             INSERT INTO hr_knowledge (
                 knowledge_id,
                 question,
@@ -72,7 +72,7 @@ def create_knowledge_item(
                 status,
                 knowledge_type
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
+            """),
             (
                 knowledge_id,
                 question.strip(),
@@ -95,36 +95,34 @@ def create_knowledge_item(
 
 def get_knowledge_by_id(knowledge_id: str) -> Optional[Dict[str, Any]]:
     """Fetches a specific knowledge item by its unique ID."""
-    with get_db_connection() as conn:
+    with get_connection(sqlite_path=DB_PATH, row_factory=True) as conn:
         cursor = conn.cursor()
         cursor.execute(
-            "SELECT * FROM hr_knowledge WHERE knowledge_id = ?",
+            sql("SELECT * FROM hr_knowledge WHERE knowledge_id = ?"),
             (knowledge_id,),
         )
         row = cursor.fetchone()
-        if row:
-            return dict(row)
-        return None
+        return dict_row(row) if row else None
 
 
 def get_all_knowledge(status_filter: Optional[str] = None) -> List[Dict[str, Any]]:
     """Retrieves all knowledge items, optionally filtered by status."""
-    with get_db_connection() as conn:
+    with get_connection(sqlite_path=DB_PATH, row_factory=True) as conn:
         cursor = conn.cursor()
         if status_filter:
             cursor.execute(
-                "SELECT * FROM hr_knowledge WHERE status = ? ORDER BY created_at DESC",
+                sql("SELECT * FROM hr_knowledge WHERE status = ? ORDER BY created_at DESC"),
                 (status_filter,),
             )
         else:
             cursor.execute("SELECT * FROM hr_knowledge ORDER BY created_at DESC")
         rows = cursor.fetchall()
-        return [dict(r) for r in rows]
+        return [dict_row(r) for r in rows]
 
 
 def get_active_approved_knowledge() -> List[Dict[str, Any]]:
     """Retrieves only approved general knowledge items that participate in active retrieval."""
-    with get_db_connection() as conn:
+    with get_connection(sqlite_path=DB_PATH, row_factory=True) as conn:
         cursor = conn.cursor()
         cursor.execute(
             """
@@ -135,20 +133,20 @@ def get_active_approved_knowledge() -> List[Dict[str, Any]]:
             """
         )
         rows = cursor.fetchall()
-        return [dict(r) for r in rows]
+        return [dict_row(r) for r in rows]
 
 
 def set_knowledge_status(knowledge_id: str, new_status: str) -> Optional[Dict[str, Any]]:
     """Updates the status of a knowledge item (e.g. approved, pending_review, inactive)."""
     now = datetime.now(timezone.utc).isoformat()
-    with get_db_connection() as conn:
+    with get_connection(sqlite_path=DB_PATH) as conn:
         cursor = conn.cursor()
         cursor.execute(
-            """
+            sql("""
             UPDATE hr_knowledge
             SET status = ?, updated_at = ?
             WHERE knowledge_id = ?
-            """,
+            """),
             (new_status, now, knowledge_id),
         )
         conn.commit()
@@ -173,14 +171,14 @@ def update_knowledge_item(
     updated_type = knowledge_type if knowledge_type else existing["knowledge_type"]
     now = datetime.now(timezone.utc).isoformat()
 
-    with get_db_connection() as conn:
+    with get_connection(sqlite_path=DB_PATH) as conn:
         cursor = conn.cursor()
         cursor.execute(
-            """
+            sql("""
             UPDATE hr_knowledge
             SET question = ?, answer = ?, status = ?, knowledge_type = ?, updated_at = ?
             WHERE knowledge_id = ?
-            """,
+            """),
             (
                 updated_question,
                 updated_answer,
@@ -199,22 +197,22 @@ def mark_knowledge_pending_review_by_doc_id(source_document_id: str) -> List[str
     """Marks all knowledge items linked to a deactivated/replaced policy doc as pending_review."""
     now = datetime.now(timezone.utc).isoformat()
     affected_ids = []
-    with get_db_connection() as conn:
+    with get_connection(sqlite_path=DB_PATH, row_factory=True) as conn:
         cursor = conn.cursor()
         cursor.execute(
-            "SELECT knowledge_id FROM hr_knowledge WHERE source_document_id = ? AND status = 'approved'",
+            sql("SELECT knowledge_id FROM hr_knowledge WHERE source_document_id = ? AND status = 'approved'"),
             (source_document_id,),
         )
         rows = cursor.fetchall()
-        affected_ids = [r["knowledge_id"] for r in rows]
+        affected_ids = [dict_row(r)["knowledge_id"] for r in rows]
 
         if affected_ids:
             cursor.execute(
-                """
+                sql("""
                 UPDATE hr_knowledge
                 SET status = 'pending_review', updated_at = ?
                 WHERE source_document_id = ? AND status = 'approved'
-                """,
+                """),
                 (now, source_document_id),
             )
             conn.commit()

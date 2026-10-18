@@ -5,13 +5,14 @@ import uuid
 from datetime import datetime, timezone
 from typing import Optional, List, Dict, Any
 
+from db_utils import get_connection, sql, dict_row, dict_rows, is_postgres
+
 REQUESTS_DB_PATH = os.path.join(os.path.dirname(__file__), "data", "hr_requests.db")
 
 
 def init_requests_db(db_path: str = REQUESTS_DB_PATH):
     """Initializes the SQLite database table for employee HR requests."""
-    os.makedirs(os.path.dirname(db_path), exist_ok=True)
-    with sqlite3.connect(db_path) as conn:
+    with get_connection(sqlite_path=db_path) as conn:
         cursor = conn.cursor()
         cursor.execute(
             """
@@ -49,15 +50,15 @@ def create_hr_request(
     now_iso = datetime.now(timezone.utc).isoformat()
     sources_json = json.dumps(sources or [])
 
-    with sqlite3.connect(db_path) as conn:
+    with get_connection(sqlite_path=db_path) as conn:
         cursor = conn.cursor()
         cursor.execute(
-            """
+            sql("""
             INSERT INTO hr_requests (
                 request_id, employee_id, employee_username, question, search_query,
                 retrieved_context, sources, status, hr_response, created_at, updated_at, resolved_at
             ) VALUES (?, ?, ?, ?, ?, ?, ?, 'Pending', '', ?, ?, NULL)
-            """,
+            """),
             (
                 request_id,
                 employee_id,
@@ -75,44 +76,38 @@ def create_hr_request(
     return get_request_by_id(request_id, db_path=db_path)
 
 
+def _parse_sources(data: dict) -> dict:
+    """Parses the JSON sources field in a request dict."""
+    try:
+        data["sources"] = json.loads(data["sources"]) if data["sources"] else []
+    except Exception:
+        data["sources"] = []
+    return data
+
+
 def get_request_by_id(request_id: str, db_path: str = REQUESTS_DB_PATH) -> Optional[Dict[str, Any]]:
     """Retrieves a single HR request by request_id."""
     init_requests_db(db_path)
-    with sqlite3.connect(db_path) as conn:
-        conn.row_factory = sqlite3.Row
+    with get_connection(sqlite_path=db_path, row_factory=True) as conn:
         cursor = conn.cursor()
-        cursor.execute("SELECT * FROM hr_requests WHERE request_id = ?", (request_id,))
+        cursor.execute(sql("SELECT * FROM hr_requests WHERE request_id = ?"), (request_id,))
         row = cursor.fetchone()
         if not row:
             return None
-        data = dict(row)
-        try:
-            data["sources"] = json.loads(data["sources"]) if data["sources"] else []
-        except Exception:
-            data["sources"] = []
-        return data
+        return _parse_sources(dict_row(row))
 
 
 def get_requests_for_employee(employee_id: str, db_path: str = REQUESTS_DB_PATH) -> List[Dict[str, Any]]:
     """Retrieves all requests submitted by a specific employee."""
     init_requests_db(db_path)
-    with sqlite3.connect(db_path) as conn:
-        conn.row_factory = sqlite3.Row
+    with get_connection(sqlite_path=db_path, row_factory=True) as conn:
         cursor = conn.cursor()
         cursor.execute(
-            "SELECT * FROM hr_requests WHERE employee_id = ? ORDER BY created_at DESC",
+            sql("SELECT * FROM hr_requests WHERE employee_id = ? ORDER BY created_at DESC"),
             (employee_id,),
         )
         rows = cursor.fetchall()
-        results = []
-        for row in rows:
-            data = dict(row)
-            try:
-                data["sources"] = json.loads(data["sources"]) if data["sources"] else []
-            except Exception:
-                data["sources"] = []
-            results.append(data)
-        return results
+        return [_parse_sources(dict_row(r)) for r in rows]
 
 
 def get_all_hr_requests(
@@ -121,26 +116,17 @@ def get_all_hr_requests(
 ) -> List[Dict[str, Any]]:
     """Retrieves all requests for the HR dashboard queue with optional status filtering."""
     init_requests_db(db_path)
-    with sqlite3.connect(db_path) as conn:
-        conn.row_factory = sqlite3.Row
+    with get_connection(sqlite_path=db_path, row_factory=True) as conn:
         cursor = conn.cursor()
         if status_filter:
             cursor.execute(
-                "SELECT * FROM hr_requests WHERE status = ? ORDER BY created_at DESC",
+                sql("SELECT * FROM hr_requests WHERE status = ? ORDER BY created_at DESC"),
                 (status_filter,),
             )
         else:
             cursor.execute("SELECT * FROM hr_requests ORDER BY created_at DESC")
         rows = cursor.fetchall()
-        results = []
-        for row in rows:
-            data = dict(row)
-            try:
-                data["sources"] = json.loads(data["sources"]) if data["sources"] else []
-            except Exception:
-                data["sources"] = []
-            results.append(data)
-        return results
+        return [_parse_sources(dict_row(r)) for r in rows]
 
 
 def respond_to_request(
@@ -154,14 +140,14 @@ def respond_to_request(
     now_iso = datetime.now(timezone.utc).isoformat()
     resolved_at = now_iso if new_status == "Resolved" else None
 
-    with sqlite3.connect(db_path) as conn:
+    with get_connection(sqlite_path=db_path) as conn:
         cursor = conn.cursor()
         cursor.execute(
-            """
+            sql("""
             UPDATE hr_requests
             SET hr_response = ?, status = ?, updated_at = ?, resolved_at = ?
             WHERE request_id = ?
-            """,
+            """),
             (response_text.strip(), new_status, now_iso, resolved_at, request_id),
         )
         conn.commit()

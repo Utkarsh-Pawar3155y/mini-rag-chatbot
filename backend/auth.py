@@ -9,6 +9,8 @@ import jwt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 
+from db_utils import get_connection, sql, dict_row, is_postgres
+
 # ============================================================
 # CONFIGURATION
 # ============================================================
@@ -45,8 +47,7 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
 
 def init_user_db(db_path: str = USERS_DB_PATH):
     """Initializes the SQLite users database and creates the users table."""
-    os.makedirs(os.path.dirname(db_path), exist_ok=True)
-    with sqlite3.connect(db_path) as conn:
+    with get_connection(sqlite_path=db_path) as conn:
         cursor = conn.cursor()
         cursor.execute(
             """
@@ -65,23 +66,21 @@ def init_user_db(db_path: str = USERS_DB_PATH):
 def get_user_by_username(username: str, db_path: str = USERS_DB_PATH) -> Optional[Dict[str, Any]]:
     """Fetches a user record by username/email."""
     init_user_db(db_path)
-    with sqlite3.connect(db_path) as conn:
-        conn.row_factory = sqlite3.Row
+    with get_connection(sqlite_path=db_path, row_factory=True) as conn:
         cursor = conn.cursor()
-        cursor.execute("SELECT * FROM users WHERE LOWER(username) = LOWER(?)", (username.strip(),))
+        cursor.execute(sql("SELECT * FROM users WHERE LOWER(username) = LOWER(?)"), (username.strip(),))
         row = cursor.fetchone()
-        return dict(row) if row else None
+        return dict_row(row) if row else None
 
 
 def get_user_by_id(user_id: str, db_path: str = USERS_DB_PATH) -> Optional[Dict[str, Any]]:
     """Fetches a user record by unique user_id."""
     init_user_db(db_path)
-    with sqlite3.connect(db_path) as conn:
-        conn.row_factory = sqlite3.Row
+    with get_connection(sqlite_path=db_path, row_factory=True) as conn:
         cursor = conn.cursor()
-        cursor.execute("SELECT * FROM users WHERE id = ?", (user_id,))
+        cursor.execute(sql("SELECT * FROM users WHERE id = ?"), (user_id,))
         row = cursor.fetchone()
-        return dict(row) if row else None
+        return dict_row(row) if row else None
 
 
 def create_user(
@@ -96,13 +95,13 @@ def create_user(
     hashed_pwd = hash_password(password)
     created_at = datetime.now(timezone.utc).isoformat()
 
-    with sqlite3.connect(db_path) as conn:
+    with get_connection(sqlite_path=db_path) as conn:
         cursor = conn.cursor()
         cursor.execute(
-            """
+            sql("""
             INSERT INTO users (id, username, hashed_password, role, created_at)
             VALUES (?, ?, ?, ?, ?)
-            """,
+            """),
             (user_id, username.strip(), hashed_pwd, role, created_at),
         )
         conn.commit()

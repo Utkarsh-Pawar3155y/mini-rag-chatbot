@@ -1,0 +1,325 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mini HR Policy RAG Assistant - System Design Specification</title>
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+  <script>
+    mermaid.initialize({ startOnLoad: true, theme: 'neutral' });
+  </script>
+  <style>
+    :root {
+      --primary: #2563eb;
+      --primary-dark: #1d4ed8;
+      --secondary: #0f172a;
+      --bg: #f8fafc;
+      --card-bg: #ffffff;
+      --text: #334155;
+      --border: #e2e8f0;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      line-height: 1.6;
+      color: var(--text);
+      background: var(--bg);
+      margin: 0;
+      padding: 30px 20px;
+    }
+    .container {
+      max-width: 1000px;
+      margin: 0 auto;
+      background: var(--card-bg);
+      padding: 40px;
+      border-radius: 12px;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+      border: 1px solid var(--border);
+    }
+    .header {
+      border-bottom: 2px solid var(--border);
+      padding-bottom: 20px;
+      margin-bottom: 30px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 15px;
+    }
+    h1 {
+      color: var(--secondary);
+      margin: 0 0 8px 0;
+      font-size: 26px;
+    }
+    .subtitle {
+      color: #64748b;
+      margin: 0;
+      font-size: 15px;
+    }
+    .btn-print {
+      background: var(--primary);
+      color: white;
+      border: none;
+      padding: 10px 20px;
+      border-radius: 6px;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 14px;
+      box-shadow: 0 2px 8px rgba(37, 99, 235, 0.3);
+    }
+    .btn-print:hover {
+      background: var(--primary-dark);
+    }
+    h2 {
+      color: var(--primary);
+      border-left: 4px solid var(--primary);
+      padding-left: 12px;
+      margin-top: 35px;
+      margin-bottom: 16px;
+      font-size: 20px;
+    }
+    .diagram-card {
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 24px 16px;
+      margin: 20px 0;
+      text-align: center;
+      overflow-x: auto;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 20px 0;
+      font-size: 14px;
+    }
+    th, td {
+      border: 1px solid var(--border);
+      padding: 10px 14px;
+      text-align: left;
+    }
+    th {
+      background: #f1f5f9;
+      color: var(--secondary);
+      font-weight: 600;
+    }
+    tr:nth-child(even) {
+      background: #f8fafc;
+    }
+    .pill {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 12px;
+      font-size: 12px;
+      font-weight: 600;
+      background: #e0f2fe;
+      color: #0369a1;
+    }
+    @media print {
+      body { background: white; padding: 0; }
+      .container { box-shadow: none; border: none; padding: 0; width: 100%; }
+      .btn-print { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <div>
+        <h1>Mini HR Policy RAG Assistant</h1>
+        <p class="subtitle">System Design Specification & Architectural Blueprint</p>
+      </div>
+      <button class="btn-print" onclick="window.print()">📥 Download / Print as PDF</button>
+    </div>
+
+    <h2>1. High-Level System Architecture</h2>
+    <p>The system follows a multi-tier decoupled architecture separating client presentation, secure API routing, hybrid retrieval, relational metadata storage, and generative LLM synthesis.</p>
+    
+    <div class="diagram-card">
+      <pre class="mermaid">
+graph TD
+    subgraph Client Layer
+        A[React 19 + Vite SPA<br/>Employee & HR Portals]
+    end
+
+    subgraph API & Security Layer
+        B[FastAPI REST Server]
+        C[JWT Auth & RBAC Guard]
+        D[In-Memory Conversation Memory]
+    end
+
+    subgraph Hybrid Retrieval Engine
+        E[Query Rewriting - Gemini Flash]
+        F[Dense Vector Search - ChromaDB]
+        G[BM25 In-Memory Lexical Search]
+        H[Reciprocal Rank Fusion - RRF]
+        I[Cross-Encoder / Domain Reranker]
+        J{Subject Alignment & Evidence Gate}
+    end
+
+    subgraph Storage Layer
+        K[(ChromaDB: pdf_data)]
+        L[(ChromaDB: approved_hr_knowledge)]
+        M[(SQLite: users.db)]
+        N[(SQLite: document_registry.db)]
+        O[(SQLite: hr_requests.db)]
+        P[(SQLite: hr_knowledge.db)]
+    end
+
+    subgraph Generation & Escalation
+        Q[Grounded Gemini LLM]
+        R[Citation Filter & Confidence Scorer]
+        S[Ask HR Ticket Escalation]
+        T[SMTP Email Service]
+    end
+
+    A <-->|HTTP / REST + Bearer JWT| B
+    B --> C
+    B <--> D
+    B --> E
+    E --> F & G
+    F <--> K & L
+    G <--> K & L
+    F & G --> H
+    H --> I
+    I --> J
+    J -->|Sufficient Evidence| Q
+    Q --> R
+    R -->|Grounded Answer + Citations| B
+    J -->|Insufficient Evidence| S
+    S --> O
+    O --> T
+    B <--> M & N & O & P
+      </pre>
+    </div>
+
+    <h2>2. Document Ingestion Pipeline</h2>
+    <p>Incremental document upload process with version resolution, chunking, and local offline embedding generation.</p>
+
+    <div class="diagram-card">
+      <pre class="mermaid">
+flowchart LR
+    A[HR Admin Uploads PDF] --> B[Save to Storage Repository]
+    B --> C[Assign doc_id & Check Versions]
+    C --> D[PyPDFLoader Text Extraction]
+    D --> E[RecursiveCharacterTextSplitter<br/>chunk_size=300, overlap=50]
+    E --> F[SentenceTransformer all-MiniLM-L6-v2<br/>Local 384d Vectors]
+    F --> G[(ChromaDB: pdf_data)]
+    E --> H[(SQLite: document_registry.db)]
+      </pre>
+    </div>
+
+    <h2>3. Hybrid Retrieval & Relevance Gating Flow</h2>
+    <p>Dual-stage search pipeline combining semantic vector search and sparse keyword matching to eliminate false positives.</p>
+
+    <div class="diagram-card">
+      <pre class="mermaid">
+flowchart TD
+    Q[Employee Query] --> QR[Query Rewriter - Multi-Turn Context]
+    QR --> D[Dense Vector Search<br/>Top 10 Chunks]
+    QR --> B[BM25 Keyword Search<br/>Top 10 Chunks]
+    
+    D & B --> RRF[Reciprocal Rank Fusion<br/>RRF Score = 1 / 60 + Rank]
+    RRF --> CE[Domain Ensemble Reranker]
+    CE --> SA{Subject Alignment Gate<br/>Target Topic in Chunk?}
+    
+    SA -->|No / Irrelevant| DROP[Drop Chunk]
+    SA -->|Yes| THRESH{Distance / BM25 Gate<br/>dist <= 0.88 OR bm25 >= 1.5}
+    
+    THRESH -->|Pass| EV[Final Evidence Context]
+    THRESH -->|Fail| DROP
+    EV --> LLM[Gemini Grounded Answer]
+      </pre>
+    </div>
+
+    <h2>4. "Ask HR" Escalation & Knowledge Loop</h2>
+    <p>Human-in-the-loop workflow allowing unanswerable queries to be resolved by HR and cached as reusable vector knowledge.</p>
+
+    <div class="diagram-card">
+      <pre class="mermaid">
+sequenceDiagram
+    autonumber
+    actor Emp as Employee
+    participant UI as React UI
+    participant API as FastAPI
+    participant DB as SQLite (hr_requests)
+    participant Mail as SMTP Service
+    actor HR as HR Team
+    participant Vector as ChromaDB Knowledge
+
+    Emp->>UI: Asks unsupported question
+    UI->>API: Hybrid Search fails (0 candidates)
+    API-->>UI: Status: "insufficient_context"
+    UI->>UI: Renders "Ask HR" Button
+    Emp->>UI: Clicks "Ask HR"
+    UI->>API: POST /hr-requests
+    API->>DB: Log Ticket (Status: 'Pending')
+    API->>Mail: Send HR Email Notification
+    Mail-->>HR: Email Alert
+    HR->>UI: Opens Dashboard & enters resolution
+    HR->>UI: Checks "Approve as Reusable Knowledge"
+    UI->>API: POST /hr-requests/{id}/respond
+    API->>DB: Status: 'Resolved'
+    API->>Vector: Embed & Cache in approved_hr_knowledge
+    API->>Mail: Send Employee Notification
+    Mail-->>Emp: Resolution Email
+      </pre>
+    </div>
+
+    <h2>5. Component Technology Specification</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Component</th>
+          <th>Technology</th>
+          <th>Type / Model</th>
+          <th>Purpose</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Frontend</strong></td>
+          <td>React 19 + Vite</td>
+          <td>Single Page App (SPA)</td>
+          <td>Role-based UI for Employees and HR Admins</td>
+        </tr>
+        <tr>
+          <td><strong>Backend API</strong></td>
+          <td>FastAPI</td>
+          <td>REST Web Server</td>
+          <td>JWT Authentication, RBAC, and RAG orchestrator</td>
+        </tr>
+        <tr>
+          <td><strong>Vector DB</strong></td>
+          <td>ChromaDB</td>
+          <td>Embedded Local</td>
+          <td>Stores 384d vector embeddings and chunk metadata</td>
+        </tr>
+        <tr>
+          <td><strong>Embedding Model</strong></td>
+          <td>SentenceTransformers</td>
+          <td><code>all-MiniLM-L6-v2</code></td>
+          <td>Offline local dense semantic vector generation</td>
+        </tr>
+        <tr>
+          <td><strong>Generation LLM</strong></td>
+          <td>Google Gemini</td>
+          <td><code>gemini-3.6-flash</code></td>
+          <td>Grounded answer synthesis and query rewriting</td>
+        </tr>
+        <tr>
+          <td><strong>Relational DB</strong></td>
+          <td>SQLite3</td>
+          <td>Serverless ACID</td>
+          <td>Stores users, document versions, tickets, and knowledge</td>
+        </tr>
+        <tr>
+          <td><strong>Keyword Index</strong></td>
+          <td>Okapi BM25</td>
+          <td>In-Memory Inverted Index</td>
+          <td>Exact match retrieval for policy numbers and acronyms</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</body>
+</html>

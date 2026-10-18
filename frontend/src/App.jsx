@@ -831,6 +831,8 @@ function App() {
             className={`response-container ${
               responseObj.status === "insufficient_context"
                 ? "insufficient-box"
+                : responseObj.status === "conflicting_policy"
+                ? "conflicting-box"
                 : responseObj.status === "answered"
                 ? "answered-box"
                 : responseObj.status === "service_unavailable"
@@ -850,13 +852,19 @@ function App() {
                     ⚠️ Insufficient Policy Context
                   </span>
                 )}
+                {responseObj.status === "conflicting_policy" && (
+                  <span className="badge-conflicting">
+                    ⚠️ Conflicting Policy Information
+                  </span>
+                )}
                 {responseObj.status === "service_unavailable" && (
                   <span className="badge-service-error">
                     ⏳ Service Temporarily Unavailable
                   </span>
                 )}
                 {responseObj.confidence_score !== undefined &&
-                  responseObj.status !== "service_unavailable" && (
+                  responseObj.confidence_score > 0 &&
+                  responseObj.status === "answered" && (
                     <span className="confidence-tag">
                       Confidence: {(responseObj.confidence_score * 100).toFixed(1)}%
                     </span>

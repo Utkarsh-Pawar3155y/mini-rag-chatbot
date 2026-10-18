@@ -19,7 +19,7 @@ def get_pg_pool():
     if _pg_pool is None and DATABASE_URL:
         import psycopg2.pool
         connect_kwargs = {}
-        if "sslmode" not in DATABASE_URL and "localhost" not in DATABASE_URL and "127.0.0.1" not in DATABASE_URL:
+        if "sslmode" not in DATABASE_URL and "localhost" not in DATABASE_URL and "127.0.0.1" not in DATABASE_URL and ".railway.internal" not in DATABASE_URL:
             connect_kwargs["sslmode"] = "require"
         _pg_pool = psycopg2.pool.ThreadedConnectionPool(
             minconn=1,

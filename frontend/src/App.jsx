@@ -428,6 +428,31 @@ function App() {
     }
   };
 
+  // Download a policy document with proper auth
+  const handleDownloadDocument = async (doc) => {
+    try {
+      const res = await fetch(`${API_BASE}/documents/${doc.document_id}/download`, {
+        headers: authHeaders,
+      });
+      if (!res.ok) {
+        alert("Failed to download document.");
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = doc.document_name || "document.pdf";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    } catch (error) {
+      console.error("Download failed:", error);
+      alert("Download failed. Please try again.");
+    }
+  };
+
   // Toggle HR Knowledge Status
   const toggleKnowledgeStatus = async (item) => {
     try {
@@ -1119,66 +1144,78 @@ function App() {
                 </div>
               )}
 
-              {documents.length === 0 ? (
-                <div style={{ padding: "40px 0", textAlign: "center", color: "var(--text-tertiary)" }}>
-                  No policy documents registered.
-                </div>
-              ) : (
-                <table className="data-table">
-                  <thead>
-                    <tr>
-                      <th>Document Name</th>
-                      <th>Version</th>
-                      <th>Chunks</th>
-                      <th>Status</th>
-                      <th>Uploaded</th>
-                      {user.role === "HR" && <th>Action</th>}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {documents.map((d) => (
-                      <tr key={d.document_id}>
-                        <td style={{ fontWeight: 600 }}>📄 {d.document_name}</td>
-                        <td>v{d.version}</td>
-                        <td>{d.number_of_chunks}</td>
-                        <td>
-                          <span
-                            className="status-badge"
-                            style={{
-                              background: d.status === "active" ? "var(--success-bg)" : "var(--card-bg)",
-                              color: d.status === "active" ? "var(--success-text)" : "var(--text-tertiary)",
-                            }}
-                          >
-                            {d.status}
-                          </span>
-                        </td>
-                        <td style={{ color: "var(--text-tertiary)" }}>
-                          {new Date(d.uploaded_at).toLocaleDateString()}
-                        </td>
-                        {user.role === "HR" && (
-                          <td>
-                            {d.status === "active" ? (
-                              <button
-                                className="btn-toggle-deactivate"
-                                onClick={() => toggleDocumentStatus(d)}
+              {(() => {
+                const displayDocs = user.role === "HR" ? documents : documents.filter((d) => d.status === "active");
+                return displayDocs.length === 0 ? (
+                  <div style={{ padding: "40px 0", textAlign: "center", color: "var(--text-tertiary)" }}>
+                    {user.role === "HR" ? "No policy documents registered." : "No active policy documents available."}
+                  </div>
+                ) : (
+                  <table className="data-table">
+                    <thead>
+                      <tr>
+                        <th>Document Name</th>
+                        <th>Version</th>
+                        {user.role === "HR" && <th>Chunks</th>}
+                        {user.role === "HR" && <th>Status</th>}
+                        <th>Uploaded</th>
+                        <th>{user.role === "HR" ? "Action" : "Download"}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {displayDocs.map((d) => (
+                        <tr key={d.document_id}>
+                          <td style={{ fontWeight: 600 }}>📄 {d.document_name}</td>
+                          <td>v{d.version}</td>
+                          {user.role === "HR" && <td>{d.number_of_chunks}</td>}
+                          {user.role === "HR" && (
+                            <td>
+                              <span
+                                className="status-badge"
+                                style={{
+                                  background: d.status === "active" ? "var(--success-bg)" : "var(--card-bg)",
+                                  color: d.status === "active" ? "var(--success-text)" : "var(--text-tertiary)",
+                                }}
                               >
-                                Deactivate ✕
-                              </button>
-                            ) : (
-                              <button
-                                className="btn-toggle-activate"
-                                onClick={() => toggleDocumentStatus(d)}
-                              >
-                                Activate ✓
-                              </button>
+                                {d.status}
+                              </span>
+                            </td>
+                          )}
+                          <td style={{ color: "var(--text-tertiary)" }}>
+                            {new Date(d.uploaded_at).toLocaleDateString()}
+                          </td>
+                          <td style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+                            <button
+                              className="btn-toggle-activate"
+                              onClick={() => handleDownloadDocument(d)}
+                              title={`Download ${d.document_name}`}
+                            >
+                              ⬇ Download
+                            </button>
+                            {user.role === "HR" && (
+                              d.status === "active" ? (
+                                <button
+                                  className="btn-toggle-deactivate"
+                                  onClick={() => toggleDocumentStatus(d)}
+                                >
+                                  Deactivate ✕
+                                </button>
+                              ) : (
+                                <button
+                                  className="btn-toggle-activate"
+                                  onClick={() => toggleDocumentStatus(d)}
+                                >
+                                  Activate ✓
+                                </button>
+                              )
                             )}
                           </td>
-                        )}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                );
+              })()}
             </div>
           )}
 

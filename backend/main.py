@@ -245,6 +245,8 @@ def embed_and_index_knowledge(item: Dict[str, Any]):
             "knowledge_id": knowledge_id,
             "status": item.get("status", "approved"),
             "knowledge_type": item.get("knowledge_type", "general_policy"),
+            "target_employee_id": item.get("target_employee_id") or "",
+            "target_employee_username": item.get("target_employee_username") or "",
             "source_request_id": item.get("source_request_id") or "",
             "source_document_id": item.get("source_document_id") or "",
             "source_document_version": item.get("source_document_version") or 0,
@@ -745,10 +747,12 @@ def filter_supporting_citations(answer: str, search_query: str, candidates: List
                     seen.add(src_key)
                     k_item = hr_knowledge.get_knowledge_by_id(k_id)
                     k_q = k_item["question"] if k_item else "General HR Knowledge"
+                    k_type = meta.get("knowledge_type") or (k_item.get("knowledge_type") if k_item else "")
+                    title = "HR Response (Your Account)" if k_type == "employee_specific" else "HR Approved Knowledge"
                     supporting_sources.append({
                         "type": "hr_knowledge",
                         "knowledge_id": k_id,
-                        "title": "HR Approved Knowledge",
+                        "title": title,
                         "question": k_q
                     })
 
@@ -769,10 +773,12 @@ def filter_supporting_citations(answer: str, search_query: str, candidates: List
             k_id = meta.get("knowledge_id", "")
             k_item = hr_knowledge.get_knowledge_by_id(k_id)
             k_q = k_item["question"] if k_item else "General HR Knowledge"
+            k_type = meta.get("knowledge_type") or (k_item.get("knowledge_type") if k_item else "")
+            title = "HR Response (Your Account)" if k_type == "employee_specific" else "HR Approved Knowledge"
             supporting_sources.append({
                 "type": "hr_knowledge",
                 "knowledge_id": k_id,
-                "title": "HR Approved Knowledge",
+                "title": title,
                 "question": k_q
             })
 
@@ -929,7 +935,9 @@ async def chat(
             chroma_client=client,
             embedding_model=embedding_model,
             top_k=5,
-            distance_threshold=RAG_MAX_DISTANCE_THRESHOLD
+            distance_threshold=RAG_MAX_DISTANCE_THRESHOLD,
+            user_id=current_user.get("id"),
+            username=current_user.get("username")
         )
         policy_candidates = hybrid_res["policy_candidates"]
         knowledge_candidates = hybrid_res["knowledge_candidates"]
@@ -1011,7 +1019,9 @@ async def chat(
                 if meta.get("status") != "approved":
                     continue
 
-                if meta.get("knowledge_type") not in ("general_policy", "general_hr_information"):
+                if not hybrid_retrieval.is_knowledge_item_visible_to_user(
+                    meta, user_id=current_user.get("id"), username=current_user.get("username")
+                ):
                     continue
 
                 sim = distance_to_similarity(dist)
@@ -1066,7 +1076,9 @@ async def chat(
         for cand in knowledge_candidates:
             meta = cand["metadata"]
             k_id = meta.get("knowledge_id", "")
-            knowledge_texts.append(f"Source: HR Approved Knowledge Base (Item: {k_id})\n{cand['text']}")
+            k_type = meta.get("knowledge_type", "general_policy")
+            source_heading = "HR Direct Response for Your Account" if k_type == "employee_specific" else "HR Approved Knowledge Base"
+            knowledge_texts.append(f"Source: {source_heading} (Item: {k_id})\n{cand['text']}")
         context_sections.append("=== HR-APPROVED REUSABLE KNOWLEDGE ===\n" + "\n\n---\n\n".join(knowledge_texts))
 
     full_context = "\n\n====================\n\n".join(context_sections)
@@ -1281,6 +1293,8 @@ def respond_to_hr_request(
             status="approved",
             knowledge_type=respond_data.knowledge_type or "general_policy",
         )
+        created_knowledge["target_employee_id"] = ticket.get("employee_id", "")
+        created_knowledge["target_employee_username"] = ticket.get("employee_username", "")
         embed_and_index_knowledge(created_knowledge)
 
     # Phase 6: Resilient, non-blocking email notification to Employee

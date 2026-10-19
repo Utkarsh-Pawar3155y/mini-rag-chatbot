@@ -396,6 +396,46 @@ def check_subject_alignment(query: str, text: str) -> bool:
     return False
 
 
+def is_knowledge_item_visible_to_user(
+    meta: Dict[str, Any],
+    user_id: Optional[str] = None,
+    username: Optional[str] = None
+) -> bool:
+    """
+    Determines if an HR knowledge chunk is visible to the requesting user.
+    - General Policy & General HR Information: Visible to all employees globally.
+    - Employee Specific: Visible ONLY to the specific employee who raised the ticket.
+    """
+    k_type = meta.get("knowledge_type", "general_policy")
+    if k_type in ("general_policy", "general_hr_information", "benefit_policy"):
+        return True
+
+    if k_type == "employee_specific":
+        # 1. Check direct metadata fields
+        target_uid = meta.get("target_employee_id") or ""
+        target_uname = meta.get("target_employee_username") or ""
+
+        # 2. Check source request lookup if metadata didn't have it
+        if not target_uid and not target_uname and meta.get("source_request_id"):
+            try:
+                import hr_requests
+                req = hr_requests.get_request_by_id(meta["source_request_id"])
+                if req:
+                    target_uid = req.get("employee_id") or ""
+                    target_uname = req.get("employee_username") or ""
+            except Exception:
+                pass
+
+        if user_id and target_uid and str(user_id).strip() == str(target_uid).strip():
+            return True
+        if username and target_uname and str(username).strip().lower() == str(target_uname).strip().lower():
+            return True
+
+        return False
+
+    return False
+
+
 def retrieve_hybrid_candidates(
     question: str,
     chroma_client = None,
@@ -405,6 +445,8 @@ def retrieve_hybrid_candidates(
     dense_top_n: int = 10,
     bm25_top_n: int = 10,
     use_reranker: bool = True,
+    user_id: Optional[str] = None,
+    username: Optional[str] = None,
     **kwargs
 ) -> Dict[str, Any]:
     """
@@ -424,6 +466,10 @@ def retrieve_hybrid_candidates(
 
     if "top_k_policy" in kwargs:
         top_k = kwargs["top_k_policy"]
+
+    user_id = user_id or kwargs.get("user_id")
+    username = username or kwargs.get("username")
+
 
     query_embedding = embedding_model.encode([question])[0]
 
@@ -512,7 +558,7 @@ def retrieve_hybrid_candidates(
             )
             for i in range(len(k_active_data.get("ids", []))):
                 meta = k_active_data["metadatas"][i] or {}
-                if meta.get("knowledge_type") in ("general_policy", "general_hr_information"):
+                if is_knowledge_item_visible_to_user(meta, user_id=user_id, username=username):
                     all_knowledge_chunks.append({
                         "id": k_active_data["ids"][i],
                         "text": k_active_data["documents"][i],
@@ -537,7 +583,7 @@ def retrieve_hybrid_candidates(
 
             for i in range(len(k_docs)):
                 meta = k_metas[i] or {}
-                if meta.get("knowledge_type") not in ("general_policy", "general_hr_information"):
+                if not is_knowledge_item_visible_to_user(meta, user_id=user_id, username=username):
                     continue
                 dist = k_dists[i]
                 sim = max(0.0, min(1.0, round(1.0 - (dist / 2.0), 4)))

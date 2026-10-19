@@ -367,6 +367,12 @@ def deactivate_document(
     }
 
 
+@app.get("/email-status")
+def get_email_status():
+    """Diagnostic endpoint to inspect live email configuration and SMTP connection."""
+    return email_service.check_email_health()
+
+
 @app.post("/documents/{document_id}/activate")
 def activate_document(
     document_id: str,

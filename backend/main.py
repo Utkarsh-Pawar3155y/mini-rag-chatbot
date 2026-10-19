@@ -423,6 +423,27 @@ def get_email_status():
     }
 
 
+@app.get("/email/send-test")
+def send_test_email(to: Optional[str] = None):
+    """Sends a live test email directly from the running cloud container to verify SMTP delivery."""
+    cfg = email_service.get_email_config()
+    target = to or cfg["hr_email"]
+    if not target or target == "hr@example.com":
+        raise HTTPException(status_code=400, detail="Please specify ?to=your_email@gmail.com")
+
+    ok = email_service.send_email(
+        to_email=target,
+        subject="HR Assistant Cloud - Direct Test",
+        body_text="Hello! This is a test email sent directly from the Railway backend container.",
+        body_html="<div style='font-family: Arial, sans-serif; padding: 20px; border: 1px solid #e2e8f0; border-radius: 8px;'><h2>🎉 Railway Cloud SMTP Working!</h2><p>This email was sent directly from your live Railway backend container.</p><p>SMTP delivery to " + target + " is verified and active!</p></div>"
+    )
+    return {
+        "success": ok,
+        "recipient": target,
+        "message": f"Email successfully delivered to {target}!" if ok else "Failed to send email. Check Railway deployment logs for details."
+    }
+
+
 # ============================================================
 # UPLOAD PDF (PROTECTED: HR ONLY)
 # ============================================================

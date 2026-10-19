@@ -98,25 +98,36 @@ def send_email(
         if body_html:
             msg.attach(MIMEText(body_html, "html", "utf-8"))
 
-        # Connect with 15-second timeout for reliable cloud delivery
-        if config["smtp_port"] == 465:
-            server = smtplib.SMTP_SSL(config["smtp_host"], config["smtp_port"], timeout=15)
-        else:
-            server = smtplib.SMTP(config["smtp_host"], config["smtp_port"], timeout=15)
+        # Dual-port fallback for cloud container environments (try primary, fallback to 465 SSL)
+        ports_to_try = [config["smtp_port"]]
+        if config["smtp_port"] != 465:
+            ports_to_try.append(465)
 
-        if config["smtp_use_tls"] and config["smtp_port"] != 465:
-            server.starttls()
+        last_error = None
+        for port in ports_to_try:
+            try:
+                if port == 465:
+                    server = smtplib.SMTP_SSL(config["smtp_host"], port, timeout=12)
+                else:
+                    server = smtplib.SMTP(config["smtp_host"], port, timeout=12)
+                    if config["smtp_use_tls"]:
+                        server.starttls()
 
-        server.login(config["smtp_username"], config["smtp_password"])
+                server.login(config["smtp_username"], config["smtp_password"])
+                server.sendmail(config["email_from"], [to_email], msg.as_string())
+                server.quit()
 
-        server.sendmail(config["email_from"], [to_email], msg.as_string())
-        server.quit()
+                print(f"[EmailService] Notification successfully sent to {to_email} via port {port} (Subject: '{subject}')")
+                return True
+            except Exception as port_err:
+                last_error = port_err
+                print(f"[EmailService Warning] Connection attempt on port {port} failed: {port_err}")
 
-        print(f"[EmailService] Notification successfully sent to {to_email} (Subject: '{subject}')")
-        return True
+        print(f"[EmailService ERROR] Failed to send email to {to_email} on all ports: {last_error}")
+        return False
 
     except Exception as e:
-        print(f"[EmailService ERROR] Failed to send email to {to_email}: {e}")
+        print(f"[EmailService ERROR] Failed to prepare email for {to_email}: {e}")
         return False
 
 

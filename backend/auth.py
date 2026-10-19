@@ -119,7 +119,7 @@ def seed_default_users(db_path: str = USERS_DB_PATH):
     init_user_db(db_path)
     default_users = [
         {"username": "hr@example.com", "password": "hr123", "role": "HR"},
-        {"username": "minirag.hrteam@gmail.com", "password": "HrTeam@2026", "role": "HR"},
+        {"username": "hrteam.ucc@gmail.com", "password": "ucchrteam@2026", "role": "HR"},
         {"username": "employee@example.com", "password": "employee123", "role": "Employee"},
         {"username": "pawarutkarsh1010@gmail.com", "password": "Utkarsh@123", "role": "Employee"},
     ]

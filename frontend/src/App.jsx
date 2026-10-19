@@ -402,20 +402,69 @@ function App() {
     }
   };
 
-  // Reset / Clear chat
-  const newChat = async () => {
+  // Toggle Document Active / Inactive Status
+  const toggleDocumentStatus = async (doc) => {
     try {
-      await fetch(`${API_BASE}/reset`, {
-        method: "POST",
+      const isCurrentlyActive = doc.status === "active";
+      const url = isCurrentlyActive
+        ? `${API_BASE}/documents/${doc.document_id}`
+        : `${API_BASE}/documents/${doc.document_id}/activate`;
+      const method = isCurrentlyActive ? "DELETE" : "POST";
+
+      const res = await fetch(url, {
+        method,
         headers: authHeaders,
       });
+
+      const data = await res.json();
+      if (res.ok) {
+        setStatusMessage(`ℹ️ ${data.message}`);
+        fetchDocuments();
+      } else {
+        alert(data.detail || "Failed to update document status.");
+      }
     } catch (error) {
-      console.error(error);
+      console.error("Failed to update status:", error);
     }
-    setQuestion("");
-    setMessages([]);
-    setTicketSuccessMsg("");
+  };
+
+  // Toggle HR Knowledge Status
+  const toggleKnowledgeStatus = async (item) => {
+    try {
+      const isCurrentlyApproved = item.status === "approved";
+      const url = isCurrentlyApproved
+        ? `${API_BASE}/hr-knowledge/${item.knowledge_id}`
+        : `${API_BASE}/hr-knowledge/${item.knowledge_id}/activate`;
+      const method = isCurrentlyApproved ? "DELETE" : "POST";
+
+      const res = await fetch(url, {
+        method,
+        headers: authHeaders,
+      });
+
+      const data = await res.json();
+      if (res.ok) {
+        setStatusMessage(`ℹ️ ${data.message}`);
+        fetchHrKnowledge();
+      } else {
+        alert(data.detail || "Failed to update knowledge status.");
+      }
+    } catch (error) {
+      console.error("Failed to toggle knowledge status:", error);
+    }
+  };
+
+  // Reset / Clear chat & Immediately return to landing screen
+  const newChat = () => {
     setActiveView("chat");
+    setMessages([]);
+    setQuestion("");
+    setTicketSuccessMsg("");
+
+    fetch(`${API_BASE}/reset`, {
+      method: "POST",
+      headers: authHeaders,
+    }).catch((err) => console.error("Reset error:", err));
   };
 
   // Quick export chat
@@ -425,21 +474,24 @@ function App() {
       return;
     }
     const text = messages
-      .map((m) => `[${m.timestamp}] ${m.sender === "user" ? "You" : "Cortex"}: ${m.sender === "user" ? m.text : m.answer}`)
+      .map((m) => `[${m.timestamp}] ${m.sender === "user" ? "You" : "Chatbot"}: ${m.sender === "user" ? m.text : m.answer}`)
       .join("\n\n");
     const blob = new Blob([text], { type: "text/plain" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `cortex-chat-${Date.now()}.txt`;
+    a.download = `chatbot-chat-${Date.now()}.txt`;
     a.click();
     URL.revokeObjectURL(url);
   };
 
   // Helper for user display name
-  const getUserFirstName = () => {
-    if (!user || !user.username) return "Guest";
-    const namePart = user.username.split("@")[0];
+  const getUserDisplayName = () => {
+    if (!user || !user.username) return "Member";
+    const uname = user.username.toLowerCase();
+    if (uname.includes("hrteam") || user.role === "HR") return "HR Team";
+    if (uname.includes("pawarutkarsh")) return "Utkarsh";
+    const namePart = uname.split("@")[0].replace(/[0-9]/g, "");
     return namePart.charAt(0).toUpperCase() + namePart.slice(1);
   };
 
@@ -464,7 +516,7 @@ function App() {
             <div className="auth-sphere"></div>
           </div>
 
-          <h1 className="auth-title">Cortex HR</h1>
+          <h1 className="auth-title">HR Policy Chatbot</h1>
           <p className="auth-subtitle">
             Grounded Policy Intelligence & Human Service Recovery
           </p>
@@ -501,7 +553,7 @@ function App() {
             )}
 
             <button type="submit" className="btn-auth-submit" disabled={loggingIn}>
-              {loggingIn ? "Signing in..." : "Continue to Cortex →"}
+              {loggingIn ? "Signing in..." : "Continue to Chatbot →"}
             </button>
           </form>
 
@@ -546,9 +598,9 @@ function App() {
         {/* ============================================================ */}
         <aside className={`cortex-sidebar ${sidebarCollapsed ? "collapsed" : ""}`}>
           <div className="sidebar-header">
-            <div className="brand-badge" onClick={() => setActiveView("chat")}>
+            <div className="brand-badge" onClick={newChat}>
               <div className="brand-logo-icon">✦</div>
-              {!sidebarCollapsed && <span className="brand-title">Cortex</span>}
+              {!sidebarCollapsed && <span className="brand-title">Chatbot</span>}
             </div>
             <button
               className="brand-collapse-btn"
@@ -679,7 +731,7 @@ function App() {
           <div className="sidebar-user-footer">
             <div className="user-profile-pill">
               <div className="user-avatar-circle">
-                {getUserFirstName().charAt(0)}
+                {getUserDisplayName().charAt(0)}
               </div>
               {!sidebarCollapsed && (
                 <div className="user-details">
@@ -707,8 +759,7 @@ function App() {
           <header className="cortex-top-bar">
             <div className="model-pill-selector">
               <span className="model-dot-icon">✦</span>
-              <span>Cortex • Gemini 3.6 Flash</span>
-              <span style={{ fontSize: "10px", color: "var(--text-tertiary)" }}>▾</span>
+              <span>HR Policy Chatbot</span>
             </div>
 
             <div className="top-bar-actions">
@@ -742,7 +793,7 @@ function App() {
                     <div className="cortex-sphere"></div>
                   </div>
 
-                  <h3 className="hero-greeting">Hello, {getUserFirstName()}</h3>
+                  <h3 className="hero-greeting">Hello, {getUserDisplayName()}</h3>
                   <h1 className="hero-headline">How can I assist you today?</h1>
 
                   {/* Main Prompt Box */}
@@ -822,7 +873,7 @@ function App() {
                   </div>
 
                   <div className="hero-footer-note">
-                    Powered by Google Gemini 3.6 Flash & Hybrid Semantic Retrieval.{" "}
+                    Powered by Hybrid Semantic Retrieval & Grounded Policy Intelligence.{" "}
                     <a href="#requests" onClick={() => setActiveView("requests")}>
                       View your HR Tickets
                     </a>
@@ -834,7 +885,7 @@ function App() {
                   {messages.map((msg, idx) => (
                     <div key={idx} className={`message-card ${msg.sender}`}>
                       <div className={`message-avatar ${msg.sender === "user" ? "user-av" : "bot-av"}`}>
-                        {msg.sender === "user" ? getUserFirstName().charAt(0) : "✦"}
+                        {msg.sender === "user" ? getUserDisplayName().charAt(0) : "✦"}
                       </div>
 
                       <div className="message-bubble">
@@ -1019,6 +1070,12 @@ function App() {
                 </p>
               </div>
 
+              {statusMessage && (
+                <div style={{ padding: "12px", background: "var(--card-bg)", border: "1px solid var(--accent-purple)", borderRadius: "10px", marginBottom: "20px", fontSize: "13px", fontWeight: "600" }}>
+                  {statusMessage}
+                </div>
+              )}
+
               {documents.length === 0 ? (
                 <div style={{ padding: "40px 0", textAlign: "center", color: "var(--text-tertiary)" }}>
                   No policy documents registered.
@@ -1032,6 +1089,7 @@ function App() {
                       <th>Chunks</th>
                       <th>Status</th>
                       <th>Uploaded</th>
+                      {user.role === "HR" && <th>Action</th>}
                     </tr>
                   </thead>
                   <tbody>
@@ -1054,6 +1112,25 @@ function App() {
                         <td style={{ color: "var(--text-tertiary)" }}>
                           {new Date(d.uploaded_at).toLocaleDateString()}
                         </td>
+                        {user.role === "HR" && (
+                          <td>
+                            {d.status === "active" ? (
+                              <button
+                                className="btn-toggle-deactivate"
+                                onClick={() => toggleDocumentStatus(d)}
+                              >
+                                Deactivate ✕
+                              </button>
+                            ) : (
+                              <button
+                                className="btn-toggle-activate"
+                                onClick={() => toggleDocumentStatus(d)}
+                              >
+                                Activate ✓
+                              </button>
+                            )}
+                          </td>
+                        )}
                       </tr>
                     ))}
                   </tbody>
@@ -1166,6 +1243,83 @@ function App() {
                   </div>
                 ))}
               </div>
+
+              {/* Approved Knowledge Base Section */}
+              <h2 style={{ fontSize: "18px", fontWeight: 700, marginTop: "24px", marginBottom: "14px" }}>
+                Approved Knowledge Base
+              </h2>
+              {hrKnowledgeList.length === 0 ? (
+                <div style={{ padding: "20px", background: "var(--card-bg)", borderRadius: "12px", textAlign: "center", color: "var(--text-tertiary)", border: "1px solid var(--card-border)" }}>
+                  No knowledge base entries recorded yet.
+                </div>
+              ) : (
+                <table className="data-table" style={{ marginBottom: "32px" }}>
+                  <thead>
+                    <tr>
+                      <th>Question</th>
+                      <th>Scope / Type</th>
+                      <th>Status</th>
+                      <th>Created By</th>
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {hrKnowledgeList.map((item) => (
+                      <tr key={item.knowledge_id}>
+                        <td style={{ fontWeight: 600, maxWidth: "340px" }} title={item.answer}>
+                          {item.question}
+                        </td>
+                        <td>
+                          <span
+                            className="status-badge"
+                            style={{
+                              background: item.knowledge_type === "employee_specific" ? "rgba(234, 88, 12, 0.12)" : "rgba(99, 102, 241, 0.12)",
+                              color: item.knowledge_type === "employee_specific" ? "#ea580c" : "var(--accent-purple)",
+                            }}
+                          >
+                            {item.knowledge_type === "employee_specific"
+                              ? "Employee Specific"
+                              : item.knowledge_type === "general_hr_information"
+                              ? "Company FAQ"
+                              : "General Policy"}
+                          </span>
+                        </td>
+                        <td>
+                          <span
+                            className="status-badge"
+                            style={{
+                              background: item.status === "approved" ? "var(--success-bg)" : "rgba(239, 68, 68, 0.12)",
+                              color: item.status === "approved" ? "var(--success-text)" : "#dc2626",
+                            }}
+                          >
+                            {item.status}
+                          </span>
+                        </td>
+                        <td style={{ color: "var(--text-tertiary)" }}>
+                          {item.created_by_username || "HR"}
+                        </td>
+                        <td>
+                          {item.status === "approved" ? (
+                            <button
+                              className="btn-toggle-deactivate"
+                              onClick={() => toggleKnowledgeStatus(item)}
+                            >
+                              Deactivate ✕
+                            </button>
+                          ) : (
+                            <button
+                              className="btn-toggle-activate"
+                              onClick={() => toggleKnowledgeStatus(item)}
+                            >
+                              Activate ✓
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
             </div>
           )}
 

@@ -1175,6 +1175,41 @@
   border-bottom: 1px solid var(--card-border);
 }
 
+.btn-toggle-deactivate {
+  padding: 5px 12px;
+  border-radius: 8px;
+  background: rgba(239, 68, 68, 0.12);
+  color: #dc2626;
+  border: 1px solid rgba(239, 68, 68, 0.25);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.btn-toggle-deactivate:hover {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.btn-toggle-activate {
+  padding: 5px 12px;
+  border-radius: 8px;
+  background: rgba(16, 185, 129, 0.12);
+  color: #059669;
+  border: 1px solid rgba(16, 185, 129, 0.25);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.btn-toggle-activate:hover {
+  background: #059669;
+  color: #ffffff;
+}
+
+
 /* Upload dropzone */
 .upload-dropzone {
   border: 2px dashed var(--input-border);

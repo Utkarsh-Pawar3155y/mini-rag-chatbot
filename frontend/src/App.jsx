@@ -636,18 +636,20 @@ function App() {
               </div>
             </button>
 
-            <button
-              className={`nav-item-btn ${activeView === "requests" ? "active" : ""}`}
-              onClick={() => setActiveView("requests")}
-            >
-              <div className="nav-item-left">
-                <span className="nav-icon">📁</span>
-                {!sidebarCollapsed && <span>My Requests</span>}
-              </div>
-              {!sidebarCollapsed && myRequestsCount > 0 && (
-                <span className="nav-badge">{myRequestsCount}</span>
-              )}
-            </button>
+            {user.role !== "HR" && (
+              <button
+                className={`nav-item-btn ${activeView === "requests" ? "active" : ""}`}
+                onClick={() => setActiveView("requests")}
+              >
+                <div className="nav-item-left">
+                  <span className="nav-icon">📁</span>
+                  {!sidebarCollapsed && <span>My Requests</span>}
+                </div>
+                {!sidebarCollapsed && myRequestsCount > 0 && (
+                  <span className="nav-badge">{myRequestsCount}</span>
+                )}
+              </button>
+            )}
 
             <button
               className={`nav-item-btn ${activeView === "policies" ? "active" : ""}`}
@@ -665,20 +667,37 @@ function App() {
             </button>
 
             {user.role === "HR" && (
-              <button
-                className={`nav-item-btn ${activeView === "admin" ? "active" : ""}`}
-                onClick={() => setActiveView("admin")}
-              >
-                <div className="nav-item-left">
-                  <span className="nav-icon">🛠️</span>
-                  {!sidebarCollapsed && <span>HR Console</span>}
-                </div>
-                {!sidebarCollapsed && pendingTicketsCount > 0 && (
-                  <span className="nav-badge" style={{ background: "#ea580c" }}>
-                    {pendingTicketsCount}
-                  </span>
-                )}
-              </button>
+              <>
+                <button
+                  className={`nav-item-btn ${activeView === "admin" ? "active" : ""}`}
+                  onClick={() => setActiveView("admin")}
+                >
+                  <div className="nav-item-left">
+                    <span className="nav-icon">📥</span>
+                    {!sidebarCollapsed && <span>Employee Requests</span>}
+                  </div>
+                  {!sidebarCollapsed && pendingTicketsCount > 0 && (
+                    <span className="nav-badge" style={{ background: "#ea580c" }}>
+                      {pendingTicketsCount}
+                    </span>
+                  )}
+                </button>
+
+                <button
+                  className={`nav-item-btn ${activeView === "knowledge" ? "active" : ""}`}
+                  onClick={() => setActiveView("knowledge")}
+                >
+                  <div className="nav-item-left">
+                    <span className="nav-icon">💡</span>
+                    {!sidebarCollapsed && <span>Approved Knowledge</span>}
+                  </div>
+                  {!sidebarCollapsed && hrKnowledgeList.length > 0 && (
+                    <span style={{ fontSize: "11px", color: "var(--text-tertiary)" }}>
+                      {hrKnowledgeList.length}
+                    </span>
+                  )}
+                </button>
+              </>
             )}
           </nav>
 
@@ -874,8 +893,8 @@ function App() {
 
                   <div className="hero-footer-note">
                     Powered by Hybrid Semantic Retrieval & Grounded Policy Intelligence.{" "}
-                    <a href="#requests" onClick={() => setActiveView("requests")}>
-                      View your HR Tickets
+                    <a href="#requests" onClick={() => setActiveView(user.role === "HR" ? "admin" : "requests")}>
+                      {user.role === "HR" ? "View Employee Requests" : "View your HR Tickets"}
                     </a>
                   </div>
                 </div>
@@ -1070,6 +1089,30 @@ function App() {
                 </p>
               </div>
 
+              {/* Policy Upload Section (HR Only) */}
+              {user.role === "HR" && (
+                <div
+                  className="upload-dropzone"
+                  onClick={() => document.getElementById("pdf-file-input").click()}
+                  style={{ marginBottom: "20px" }}
+                >
+                  <input
+                    type="file"
+                    id="pdf-file-input"
+                    accept=".pdf"
+                    style={{ display: "none" }}
+                    onChange={uploadFile}
+                  />
+                  <div style={{ fontSize: "28px", marginBottom: "8px" }}>📤</div>
+                  <div style={{ fontWeight: 700, fontSize: "14px", color: "var(--text-primary)" }}>
+                    {uploading ? "Indexing Document..." : "Click or Drag & Drop PDF Policy Document"}
+                  </div>
+                  <div style={{ fontSize: "12px", color: "var(--text-tertiary)", marginTop: "4px" }}>
+                    PDF will be split into dense embeddings + BM25 keyword index automatically.
+                  </div>
+                </div>
+              )}
+
               {statusMessage && (
                 <div style={{ padding: "12px", background: "var(--card-bg)", border: "1px solid var(--accent-purple)", borderRadius: "10px", marginBottom: "20px", fontSize: "13px", fontWeight: "600" }}>
                   {statusMessage}
@@ -1140,18 +1183,18 @@ function App() {
           )}
 
           {/* ------------------------------------------------------------ */}
-          {/* VIEW 4: HR CONSOLE / DASHBOARD (HR ONLY)                     */}
+          {/* VIEW 4: EMPLOYEE REQUESTS QUEUE (HR ONLY)                    */}
           {/* ------------------------------------------------------------ */}
           {activeView === "admin" && user.role === "HR" && (
             <div className="view-content-container">
               <div className="view-header">
-                <h1 className="view-title">HR Administration Console</h1>
+                <h1 className="view-title">Employee Requests Queue</h1>
                 <p className="view-subtitle">
-                  Review employee tickets, approve reusable knowledge, and upload policy PDFs.
+                  Review incoming employee inquiries, investigate context, and submit official responses.
                 </p>
               </div>
 
-              {/* Metrics Row */}
+              {/* Metrics Row (3 cards: Total, Pending, Resolved) */}
               <div className="metrics-row">
                 <div className="metric-card">
                   <div className="metric-num">{hrRequests.length}</div>
@@ -1169,30 +1212,6 @@ function App() {
                   </div>
                   <div className="metric-label">Resolved Tickets</div>
                 </div>
-                <div className="metric-card">
-                  <div className="metric-num" style={{ color: "var(--accent-purple)" }}>
-                    {hrKnowledgeList.length}
-                  </div>
-                  <div className="metric-label">Approved Knowledge</div>
-                </div>
-              </div>
-
-              {/* Policy Upload Section */}
-              <div className="upload-dropzone" onClick={() => document.getElementById("pdf-file-input").click()}>
-                <input
-                  type="file"
-                  id="pdf-file-input"
-                  accept=".pdf"
-                  style={{ display: "none" }}
-                  onChange={uploadFile}
-                />
-                <div style={{ fontSize: "28px", marginBottom: "8px" }}>📤</div>
-                <div style={{ fontWeight: 700, fontSize: "14px", color: "var(--text-primary)" }}>
-                  {uploading ? "Indexing Document..." : "Click or Drag & Drop PDF Policy Document"}
-                </div>
-                <div style={{ fontSize: "12px", color: "var(--text-tertiary)", marginTop: "4px" }}>
-                  PDF will be split into dense embeddings + BM25 keyword index automatically.
-                </div>
               </div>
 
               {statusMessage && (
@@ -1203,7 +1222,7 @@ function App() {
 
               {/* Tickets Pending Review */}
               <h2 style={{ fontSize: "18px", fontWeight: 700, marginBottom: "14px" }}>
-                Employee Requests Queue
+                Employee Requests
               </h2>
 
               <div className="tickets-list" style={{ marginBottom: "32px" }}>
@@ -1243,13 +1262,29 @@ function App() {
                   </div>
                 ))}
               </div>
+            </div>
+          )}
 
-              {/* Approved Knowledge Base Section */}
-              <h2 style={{ fontSize: "18px", fontWeight: 700, marginTop: "24px", marginBottom: "14px" }}>
-                Approved Knowledge Base
-              </h2>
+          {/* ------------------------------------------------------------ */}
+          {/* VIEW 5: APPROVED KNOWLEDGE BASE (HR ONLY)                    */}
+          {/* ------------------------------------------------------------ */}
+          {activeView === "knowledge" && user.role === "HR" && (
+            <div className="view-content-container">
+              <div className="view-header">
+                <h1 className="view-title">Approved Knowledge Base</h1>
+                <p className="view-subtitle">
+                  Review and manage reusable official HR answers and policy guidance.
+                </p>
+              </div>
+
+              {statusMessage && (
+                <div style={{ padding: "12px", background: "var(--card-bg)", border: "1px solid var(--accent-purple)", borderRadius: "10px", marginBottom: "20px", fontSize: "13px", fontWeight: "600" }}>
+                  {statusMessage}
+                </div>
+              )}
+
               {hrKnowledgeList.length === 0 ? (
-                <div style={{ padding: "20px", background: "var(--card-bg)", borderRadius: "12px", textAlign: "center", color: "var(--text-tertiary)", border: "1px solid var(--card-border)" }}>
+                <div style={{ padding: "40px 0", textAlign: "center", color: "var(--text-tertiary)", border: "1px solid var(--card-border)", borderRadius: "12px" }}>
                   No knowledge base entries recorded yet.
                 </div>
               ) : (

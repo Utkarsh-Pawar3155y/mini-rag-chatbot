@@ -367,12 +367,6 @@ def deactivate_document(
     }
 
 
-@app.get("/email-status")
-def get_email_status():
-    """Diagnostic endpoint to inspect live email configuration and SMTP connection."""
-    return email_service.check_email_health()
-
-
 @app.post("/documents/{document_id}/activate")
 def activate_document(
     document_id: str,
@@ -411,6 +405,22 @@ def download_document(
         filename=doc["document_name"],
         media_type="application/pdf"
     )
+
+
+@app.get("/email/status")
+def get_email_status():
+    """Diagnostic endpoint to inspect live email configuration status."""
+    cfg = email_service.get_email_config()
+    return {
+        "notifications_enabled": cfg["enabled"],
+        "log_only_mode": cfg["log_only"],
+        "smtp_host": cfg["smtp_host"],
+        "smtp_port": cfg["smtp_port"],
+        "smtp_username": cfg["smtp_username"][:4] + "***" if cfg["smtp_username"] else None,
+        "smtp_password_set": bool(cfg["smtp_password"]),
+        "hr_notification_email": cfg["hr_email"],
+        "frontend_url": cfg["frontend_url"],
+    }
 
 
 # ============================================================

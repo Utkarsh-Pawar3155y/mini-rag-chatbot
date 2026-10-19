@@ -1,10 +1,9 @@
 import os
 import smtplib
+import email.utils
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from typing import Optional
-
-from email.utils import make_msgid, formatdate
 
 try:
     import truststore
@@ -28,14 +27,14 @@ def get_email_config():
     return {
         "enabled": is_email_enabled(),
         "log_only": is_log_only_mode(),
-        "smtp_host": os.getenv("SMTP_HOST", "smtp.gmail.com").strip(),
+        "smtp_host": os.getenv("SMTP_HOST", "smtp.gmail.com"),
         "smtp_port": int(os.getenv("SMTP_PORT", "587")),
         "smtp_username": os.getenv("SMTP_USERNAME", "").strip(),
         "smtp_password": os.getenv("SMTP_PASSWORD", "").replace(" ", "").strip(),
         "smtp_use_tls": os.getenv("SMTP_USE_TLS", "true").lower() in ("true", "1", "yes"),
-        "email_from": os.getenv("EMAIL_FROM", "HR Support Bot <pawarutkarsh1010@gmail.com>").strip(),
-        "hr_email": os.getenv("HR_NOTIFICATION_EMAIL", "hrteam.ucc@gmail.com").strip(),
-        "frontend_url": os.getenv("FRONTEND_URL", "https://mini-rag-chatbot-psi.vercel.app/").strip(),
+        "email_from": os.getenv("EMAIL_FROM", "HR Support Bot <hr-bot@example.com>").strip(),
+        "hr_email": os.getenv("HR_NOTIFICATION_EMAIL", "hr@example.com").strip(),
+        "frontend_url": os.getenv("FRONTEND_URL", "http://localhost:5173"),
     }
 
 
@@ -47,7 +46,6 @@ def send_email(
 ) -> bool:
     """
     Sends an email using configured SMTP settings.
-    Includes RFC 5322 anti-spam headers and automatic port fallback (587 <-> 465).
     Guaranteed never to throw an unhandled exception that could break calling workflows.
     Returns True if sent/logged successfully, False otherwise.
     """
@@ -79,13 +77,18 @@ def send_email(
         print("[EmailService] SMTP_HOST not configured. Email skipped.")
         return False
 
+    # Validate SMTP credentials before connecting
+    if not config["smtp_username"] or not config["smtp_password"]:
+        print("[EmailService ERROR] SMTP_USERNAME or SMTP_PASSWORD is not configured. Email aborted.")
+        return False
+
     try:
         msg = MIMEMultipart("alternative")
         msg["Subject"] = subject
         msg["From"] = config["email_from"]
         msg["To"] = to_email
-        msg["Date"] = formatdate(localtime=True)
-        msg["Message-ID"] = make_msgid(domain="gmail.com")
+        msg["Date"] = email.utils.formatdate(localtime=True)
+        msg["Message-ID"] = email.utils.make_msgid(domain="gmail.com")
         msg["Reply-To"] = config["email_from"]
 
         # Attach plain text version
@@ -95,74 +98,26 @@ def send_email(
         if body_html:
             msg.attach(MIMEText(body_html, "html", "utf-8"))
 
-        # Dual-port fallback for reliable cloud delivery (ports 587 & 465)
-        primary_port = config["smtp_port"]
-        fallback_port = 465 if primary_port != 465 else 587
-        ports_to_try = [primary_port, fallback_port]
-        last_err = None
+        # Connect with 15-second timeout for reliable cloud delivery
+        if config["smtp_port"] == 465:
+            server = smtplib.SMTP_SSL(config["smtp_host"], config["smtp_port"], timeout=15)
+        else:
+            server = smtplib.SMTP(config["smtp_host"], config["smtp_port"], timeout=15)
 
-        for port in ports_to_try:
-            try:
-                if port == 465:
-                    server = smtplib.SMTP_SSL(config["smtp_host"], port, timeout=12)
-                else:
-                    server = smtplib.SMTP(config["smtp_host"], port, timeout=12)
-                    if config["smtp_use_tls"]:
-                        server.starttls()
+        if config["smtp_use_tls"] and config["smtp_port"] != 465:
+            server.starttls()
 
-                if config["smtp_username"] and config["smtp_password"]:
-                    server.login(config["smtp_username"], config["smtp_password"])
+        server.login(config["smtp_username"], config["smtp_password"])
 
-                server.sendmail(config["email_from"], [to_email], msg.as_string())
-                server.quit()
+        server.sendmail(config["email_from"], [to_email], msg.as_string())
+        server.quit()
 
-                print(f"[EmailService] Notification successfully sent to {to_email} via port {port} (Subject: '{subject}')")
-                return True
-            except Exception as err:
-                last_err = err
-                print(f"[EmailService WARNING] Failed on port {port}: {err}. Trying fallback...")
-
-        print(f"[EmailService ERROR] All ports failed to send email to {to_email}: {last_err}")
-        return False
+        print(f"[EmailService] Notification successfully sent to {to_email} (Subject: '{subject}')")
+        return True
 
     except Exception as e:
         print(f"[EmailService ERROR] Failed to send email to {to_email}: {e}")
         return False
-
-
-def check_email_health() -> dict:
-    """Diagnostic check to test SMTP connectivity and configuration."""
-    config = get_email_config()
-    status_info = {
-        "enabled": config["enabled"],
-        "log_only": config["log_only"],
-        "smtp_host": config["smtp_host"],
-        "smtp_port": config["smtp_port"],
-        "smtp_username": config["smtp_username"],
-        "has_password": bool(config["smtp_password"]),
-        "hr_recipient": config["hr_email"],
-        "connection_test": "skipped",
-    }
-    if not config["enabled"]:
-        status_info["connection_test"] = "disabled_in_env"
-        return status_info
-
-    try:
-        primary_port = config["smtp_port"]
-        if primary_port == 465:
-            server = smtplib.SMTP_SSL(config["smtp_host"], primary_port, timeout=8)
-        else:
-            server = smtplib.SMTP(config["smtp_host"], primary_port, timeout=8)
-            if config["smtp_use_tls"]:
-                server.starttls()
-        if config["smtp_username"] and config["smtp_password"]:
-            server.login(config["smtp_username"], config["smtp_password"])
-        server.quit()
-        status_info["connection_test"] = f"connected_and_authenticated_via_port_{primary_port}"
-    except Exception as e:
-        status_info["connection_test"] = f"error: {str(e)}"
-
-    return status_info
 
 
 def notify_hr_new_request(

@@ -28,11 +28,11 @@ def get_email_config():
         "log_only": is_log_only_mode(),
         "smtp_host": os.getenv("SMTP_HOST", "smtp.gmail.com"),
         "smtp_port": int(os.getenv("SMTP_PORT", "587")),
-        "smtp_username": os.getenv("SMTP_USERNAME", ""),
-        "smtp_password": os.getenv("SMTP_PASSWORD", ""),
+        "smtp_username": os.getenv("SMTP_USERNAME", "").strip(),
+        "smtp_password": os.getenv("SMTP_PASSWORD", "").replace(" ", "").strip(),
         "smtp_use_tls": os.getenv("SMTP_USE_TLS", "true").lower() in ("true", "1", "yes"),
-        "email_from": os.getenv("EMAIL_FROM", "HR Support Bot <hr-bot@example.com>"),
-        "hr_email": os.getenv("HR_NOTIFICATION_EMAIL", "hr@example.com"),
+        "email_from": os.getenv("EMAIL_FROM", "HR Support Bot <hr-bot@example.com>").strip(),
+        "hr_email": os.getenv("HR_NOTIFICATION_EMAIL", "hr@example.com").strip(),
         "frontend_url": os.getenv("FRONTEND_URL", "http://localhost:5173"),
     }
 

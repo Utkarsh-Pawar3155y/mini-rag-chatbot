@@ -4,6 +4,12 @@ from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from typing import Optional
 
+try:
+    import truststore
+    truststore.inject_into_ssl()
+except ImportError:
+    pass
+
 
 def is_email_enabled() -> bool:
     """Checks if email notifications are enabled in environment configuration."""
@@ -20,13 +26,14 @@ def get_email_config():
     return {
         "enabled": is_email_enabled(),
         "log_only": is_log_only_mode(),
-        "smtp_host": os.getenv("SMTP_HOST", "localhost"),
+        "smtp_host": os.getenv("SMTP_HOST", "smtp.gmail.com"),
         "smtp_port": int(os.getenv("SMTP_PORT", "587")),
         "smtp_username": os.getenv("SMTP_USERNAME", ""),
         "smtp_password": os.getenv("SMTP_PASSWORD", ""),
         "smtp_use_tls": os.getenv("SMTP_USE_TLS", "true").lower() in ("true", "1", "yes"),
         "email_from": os.getenv("EMAIL_FROM", "HR Support Bot <hr-bot@example.com>"),
         "hr_email": os.getenv("HR_NOTIFICATION_EMAIL", "hr@example.com"),
+        "frontend_url": os.getenv("FRONTEND_URL", "http://localhost:5173"),
     }
 
 
@@ -82,11 +89,11 @@ def send_email(
         if body_html:
             msg.attach(MIMEText(body_html, "html", "utf-8"))
 
-        # Connect with 5-second timeout
+        # Connect with 15-second timeout for reliable cloud delivery
         if config["smtp_port"] == 465:
-            server = smtplib.SMTP_SSL(config["smtp_host"], config["smtp_port"], timeout=5)
+            server = smtplib.SMTP_SSL(config["smtp_host"], config["smtp_port"], timeout=15)
         else:
-            server = smtplib.SMTP(config["smtp_host"], config["smtp_port"], timeout=5)
+            server = smtplib.SMTP(config["smtp_host"], config["smtp_port"], timeout=15)
 
         if config["smtp_use_tls"] and config["smtp_port"] != 465:
             server.starttls()
@@ -152,7 +159,11 @@ Please open the HR Portal to review details and submit an official response.
     <p style="margin: 6px 0 0 0; font-style: italic;">"{question}"</p>
   </div>
 
-  <p style="margin-top: 24px; font-size: 13px; color: #64748b;">Please log in to the HR Administrator Portal to review and respond.</p>
+  <div style="text-align: center; margin: 24px 0;">
+    <a href="{config['frontend_url']}" style="background-color: #2563eb; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; font-size: 14px; display: inline-block;">Open HR Portal & Respond</a>
+  </div>
+
+  <p style="margin-top: 24px; font-size: 13px; color: #64748b; text-align: center;">HR RAG Assistant Automated Notification</p>
 </div>
 """
     return send_email(to_email=hr_recipient, subject=subject, body_text=body_text, body_html=body_html)
@@ -169,6 +180,7 @@ def notify_employee_request_resolved(
     """
     Sends a notification email to the employee when HR responds to their request.
     """
+    config = get_email_config()
     subject = f"HR Response - {request_id}"
     body_text = f"""Hello,
 
@@ -182,7 +194,8 @@ HR Response:
 
 Status: {status}
 
-You can also view this response directly in the HR Assistant Portal under "My HR Requests".
+You can also view this response directly in the HR Assistant Portal under "My HR Requests":
+{config['frontend_url']}
 
 -- HR Support Team
 """
@@ -202,10 +215,13 @@ You can also view this response directly in the HR Assistant Portal under "My HR
     <p style="margin: 6px 0 0 0; color: #0f172a; white-space: pre-wrap;">{hr_response}</p>
   </div>
 
-  <p style="font-size: 13px; color: #64748b; margin-top: 20px;">
+  <div style="text-align: center; margin: 24px 0;">
+    <a href="{config['frontend_url']}" style="background-color: #059669; color: #ffffff; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; font-size: 14px; display: inline-block;">Open Employee Portal</a>
+  </div>
+
+  <p style="font-size: 13px; color: #64748b; margin-top: 20px; text-align: center;">
     Status: <strong>{status}</strong> {f'• Resolved at: {resolved_at}' if resolved_at else ''}
   </p>
-  <p style="font-size: 13px; color: #64748b;">You can track all your tickets in the employee portal under "My HR Requests".</p>
 </div>
 """
     return send_email(to_email=employee_email, subject=subject, body_text=body_text, body_html=body_html)

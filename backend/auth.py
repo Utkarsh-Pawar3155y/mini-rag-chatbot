@@ -119,7 +119,9 @@ def seed_default_users(db_path: str = USERS_DB_PATH):
     init_user_db(db_path)
     default_users = [
         {"username": "hr@example.com", "password": "hr123", "role": "HR"},
+        {"username": "minirag.hrteam@gmail.com", "password": "HrTeam@2026", "role": "HR"},
         {"username": "employee@example.com", "password": "employee123", "role": "Employee"},
+        {"username": "pawarutkarsh1010@gmail.com", "password": "Utkarsh@123", "role": "Employee"},
     ]
 
     for user_info in default_users:
@@ -131,6 +133,16 @@ def seed_default_users(db_path: str = USERS_DB_PATH):
                 role=user_info["role"],
                 db_path=db_path,
             )
+        else:
+            # Ensure password and role match configured defaults
+            hashed_pwd = hash_password(user_info["password"])
+            with get_connection(sqlite_path=db_path) as conn:
+                cursor = conn.cursor()
+                cursor.execute(
+                    sql("UPDATE users SET hashed_password = ?, role = ? WHERE LOWER(username) = LOWER(?)"),
+                    (hashed_pwd, user_info["role"], user_info["username"].strip()),
+                )
+                conn.commit()
 
 
 # ============================================================

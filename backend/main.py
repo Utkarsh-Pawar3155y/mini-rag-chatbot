@@ -411,9 +411,13 @@ def download_document(
 def get_email_status():
     """Diagnostic endpoint to inspect live email configuration status."""
     cfg = email_service.get_email_config()
+    active_provider = "Brevo (HTTPS Port 443)" if cfg.get("brevo_api_key") else ("Resend (HTTPS Port 443)" if cfg.get("resend_api_key") else "Direct SMTP (Blocked on Railway)")
     return {
         "notifications_enabled": cfg["enabled"],
         "log_only_mode": cfg["log_only"],
+        "active_provider": active_provider,
+        "brevo_configured": bool(cfg.get("brevo_api_key")),
+        "resend_configured": bool(cfg.get("resend_api_key")),
         "smtp_host": cfg["smtp_host"],
         "smtp_port": cfg["smtp_port"],
         "smtp_username": cfg["smtp_username"][:4] + "***" if cfg["smtp_username"] else None,
@@ -425,23 +429,26 @@ def get_email_status():
 
 @app.get("/email/send-test")
 def send_test_email(to: Optional[str] = None):
-    """Sends a live test email directly from the running cloud container to verify SMTP delivery."""
+    """Sends a live test email directly from the running cloud container to verify email delivery."""
     cfg = email_service.get_email_config()
     target = to or cfg["hr_email"]
     if not target or target == "hr@example.com":
         raise HTTPException(status_code=400, detail="Please specify ?to=your_email@gmail.com")
 
+    provider = "Brevo HTTPS API" if cfg.get("brevo_api_key") else ("Resend HTTPS API" if cfg.get("resend_api_key") else "Direct SMTP")
     ok = email_service.send_email(
         to_email=target,
-        subject="HR Assistant Cloud - Direct Test",
-        body_text="Hello! This is a test email sent directly from the Railway backend container.",
-        body_html="<div style='font-family: Arial, sans-serif; padding: 20px; border: 1px solid #e2e8f0; border-radius: 8px;'><h2>🎉 Railway Cloud SMTP Working!</h2><p>This email was sent directly from your live Railway backend container.</p><p>SMTP delivery to " + target + " is verified and active!</p></div>"
+        subject=f"HR Assistant Cloud - Test Email ({provider})",
+        body_text=f"Hello! This is a test email sent directly from the Railway backend container via {provider}.",
+        body_html=f"<div style='font-family: Arial, sans-serif; padding: 20px; border: 1px solid #e2e8f0; border-radius: 8px;'><h2>🎉 Cloud Email Working!</h2><p>This email was sent directly from your live Railway backend container via <strong>{provider}</strong>.</p><p>Delivery to <strong>{target}</strong> is verified and active!</p></div>"
     )
     return {
         "success": ok,
+        "provider": provider,
         "recipient": target,
-        "message": f"Email successfully delivered to {target}!" if ok else "Failed to send email. Check Railway deployment logs for details."
+        "message": f"Email successfully delivered to {target} via {provider}!" if ok else "Failed to send email. Check Railway deployment logs for details."
     }
+
 
 
 # ============================================================

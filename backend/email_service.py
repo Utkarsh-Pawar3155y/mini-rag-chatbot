@@ -6,6 +6,11 @@ from email.mime.multipart import MIMEMultipart
 from typing import Optional
 
 try:
+    import requests
+except ImportError:
+    requests = None
+
+try:
     import truststore
     truststore.inject_into_ssl()
 except ImportError:
@@ -23,10 +28,12 @@ def is_log_only_mode() -> bool:
 
 
 def get_email_config():
-    """Retrieves SMTP configuration settings from environment variables."""
+    """Retrieves email configuration settings from environment variables."""
     return {
         "enabled": is_email_enabled(),
         "log_only": is_log_only_mode(),
+        "brevo_api_key": os.getenv("BREVO_API_KEY", "").strip(),
+        "resend_api_key": os.getenv("RESEND_API_KEY", "").strip(),
         "smtp_host": os.getenv("SMTP_HOST", "smtp.gmail.com"),
         "smtp_port": int(os.getenv("SMTP_PORT", "587")),
         "smtp_username": os.getenv("SMTP_USERNAME", "").strip(),
@@ -38,6 +45,79 @@ def get_email_config():
     }
 
 
+def _send_via_brevo(config: dict, to_email: str, subject: str, body_text: str, body_html: Optional[str] = None) -> bool:
+    """Sends email via Brevo REST API over HTTPS (Port 443). Works in cloud containers where SMTP ports are blocked."""
+    if not requests:
+        print("[EmailService ERROR] 'requests' library is not available for Brevo API.")
+        return False
+
+    sender_name, sender_addr = email.utils.parseaddr(config["email_from"])
+    if not sender_addr or "@" not in sender_addr:
+        sender_addr = config.get("smtp_username") or "pawarutkarsh1010@gmail.com"
+    if not sender_name:
+        sender_name = "HR Support Bot"
+
+    url = "https://api.brevo.com/v3/smtp/email"
+    headers = {
+        "accept": "application/json",
+        "api-key": config["brevo_api_key"],
+        "content-type": "application/json"
+    }
+    payload = {
+        "sender": {"name": sender_name, "email": sender_addr},
+        "to": [{"email": to_email}],
+        "subject": subject,
+        "textContent": body_text,
+    }
+    if body_html:
+        payload["htmlContent"] = body_html
+
+    try:
+        res = requests.post(url, json=payload, headers=headers, timeout=15)
+        if res.status_code in (200, 201, 202):
+            print(f"[EmailService] Notification successfully sent to {to_email} via Brevo HTTPS API (Subject: '{subject}')")
+            return True
+        else:
+            print(f"[EmailService ERROR] Brevo API rejected email ({res.status_code}): {res.text}")
+            return False
+    except Exception as e:
+        print(f"[EmailService ERROR] Brevo API request exception: {e}")
+        return False
+
+
+def _send_via_resend(config: dict, to_email: str, subject: str, body_text: str, body_html: Optional[str] = None) -> bool:
+    """Sends email via Resend REST API over HTTPS (Port 443)."""
+    if not requests:
+        print("[EmailService ERROR] 'requests' library is not available for Resend API.")
+        return False
+
+    url = "https://api.resend.com/emails"
+    headers = {
+        "Authorization": f"Bearer {config['resend_api_key']}",
+        "Content-Type": "application/json"
+    }
+    payload = {
+        "from": config["email_from"],
+        "to": [to_email],
+        "subject": subject,
+        "text": body_text,
+    }
+    if body_html:
+        payload["html"] = body_html
+
+    try:
+        res = requests.post(url, json=payload, headers=headers, timeout=15)
+        if res.status_code in (200, 201, 202):
+            print(f"[EmailService] Notification successfully sent to {to_email} via Resend HTTPS API (Subject: '{subject}')")
+            return True
+        else:
+            print(f"[EmailService ERROR] Resend API rejected email ({res.status_code}): {res.text}")
+            return False
+    except Exception as e:
+        print(f"[EmailService ERROR] Resend API request exception: {e}")
+        return False
+
+
 def send_email(
     to_email: str,
     subject: str,
@@ -45,7 +125,7 @@ def send_email(
     body_html: Optional[str] = None
 ) -> bool:
     """
-    Sends an email using configured SMTP settings.
+    Sends an email using configured delivery provider (Brevo HTTPS API, Resend HTTPS API, or fallback to SMTP).
     Guaranteed never to throw an unhandled exception that could break calling workflows.
     Returns True if sent/logged successfully, False otherwise.
     """
@@ -72,7 +152,15 @@ def send_email(
         print()
         return True
 
-    # Check for minimal SMTP host configuration
+    # 1. Preferred Cloud Method: Brevo HTTPS REST API (Port 443 - never blocked by Railway/cloud hosts)
+    if config.get("brevo_api_key"):
+        return _send_via_brevo(config, to_email, subject, body_text, body_html)
+
+    # 2. Alternative Cloud Method: Resend HTTPS REST API
+    if config.get("resend_api_key"):
+        return _send_via_resend(config, to_email, subject, body_text, body_html)
+
+    # 3. Direct SMTP Fallback (Works on local dev machines, but ports 25/465/587 are blocked on Railway)
     if not config["smtp_host"]:
         print("[EmailService] SMTP_HOST not configured. Email skipped.")
         return False
@@ -98,7 +186,7 @@ def send_email(
         if body_html:
             msg.attach(MIMEText(body_html, "html", "utf-8"))
 
-        # Dual-port fallback for cloud container environments (try primary, fallback to 465 SSL)
+        # Dual-port fallback for container environments (try primary, fallback to 465 SSL)
         ports_to_try = [config["smtp_port"]]
         if config["smtp_port"] != 465:
             ports_to_try.append(465)
@@ -129,6 +217,7 @@ def send_email(
     except Exception as e:
         print(f"[EmailService ERROR] Failed to prepare email for {to_email}: {e}")
         return False
+
 
 
 def notify_hr_new_request(

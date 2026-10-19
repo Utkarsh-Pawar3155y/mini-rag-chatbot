@@ -56,6 +56,7 @@ function App() {
   const [saveAsKnowledge, setSaveAsKnowledge] = useState(true);
   const [knowledgeTypeChoice, setKnowledgeTypeChoice] = useState("general_policy");
   const [respondingToTicket, setRespondingToTicket] = useState(false);
+  const [downloadingId, setDownloadingId] = useState(null);
 
   const chatEndRef = useRef(null);
 
@@ -402,6 +403,40 @@ function App() {
     }
   };
 
+  // Download Policy Document PDF
+  const downloadDocument = async (doc) => {
+    try {
+      setDownloadingId(doc.document_id);
+      const res = await fetch(`${API_BASE}/documents/${doc.document_id}/download`, {
+        headers: authHeaders,
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        alert(err.detail || "Failed to download document PDF.");
+        return;
+      }
+
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      const filename = doc.document_name.toLowerCase().endsWith(".pdf")
+        ? doc.document_name
+        : `${doc.document_name}.pdf`;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+    } catch (err) {
+      console.error("Failed to download document:", err);
+      alert("Error downloading document: " + err.message);
+    } finally {
+      setDownloadingId(null);
+    }
+  };
+
   // Toggle Document Active / Inactive Status
   const toggleDocumentStatus = async (doc) => {
     try {
@@ -425,31 +460,6 @@ function App() {
       }
     } catch (error) {
       console.error("Failed to update status:", error);
-    }
-  };
-
-  // Download a policy document with proper auth
-  const handleDownloadDocument = async (doc) => {
-    try {
-      const res = await fetch(`${API_BASE}/documents/${doc.document_id}/download`, {
-        headers: authHeaders,
-      });
-      if (!res.ok) {
-        alert("Failed to download document.");
-        return;
-      }
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = doc.document_name || "document.pdf";
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-    } catch (error) {
-      console.error("Download failed:", error);
-      alert("Download failed. Please try again.");
     }
   };
 
@@ -686,7 +696,7 @@ function App() {
               </div>
               {!sidebarCollapsed && (
                 <span style={{ fontSize: "11px", color: "var(--text-tertiary)" }}>
-                  {documents.length}
+                  {user.role === "HR" ? documents.length : documents.filter((d) => d.status === "active").length}
                 </span>
               )}
             </button>
@@ -1145,29 +1155,38 @@ function App() {
               )}
 
               {(() => {
-                const displayDocs = user.role === "HR" ? documents : documents.filter((d) => d.status === "active");
-                return displayDocs.length === 0 ? (
-                  <div style={{ padding: "40px 0", textAlign: "center", color: "var(--text-tertiary)" }}>
-                    {user.role === "HR" ? "No policy documents registered." : "No active policy documents available."}
-                  </div>
-                ) : (
+                const displayedDocuments = user.role === "HR"
+                  ? documents
+                  : documents.filter((d) => d.status === "active");
+
+                if (displayedDocuments.length === 0) {
+                  return (
+                    <div style={{ padding: "40px 0", textAlign: "center", color: "var(--text-tertiary)" }}>
+                      {user.role === "HR"
+                        ? "No policy documents registered yet."
+                        : "No active policy documents currently available."}
+                    </div>
+                  );
+                }
+
+                return (
                   <table className="data-table">
                     <thead>
                       <tr>
                         <th>Document Name</th>
                         <th>Version</th>
-                        {user.role === "HR" && <th>Chunks</th>}
+                        <th>Chunks</th>
                         {user.role === "HR" && <th>Status</th>}
                         <th>Uploaded</th>
-                        <th>{user.role === "HR" ? "Action" : "Download"}</th>
+                        <th>Action</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {displayDocs.map((d) => (
+                      {displayedDocuments.map((d) => (
                         <tr key={d.document_id}>
                           <td style={{ fontWeight: 600 }}>📄 {d.document_name}</td>
                           <td>v{d.version}</td>
-                          {user.role === "HR" && <td>{d.number_of_chunks}</td>}
+                          <td>{d.number_of_chunks}</td>
                           {user.role === "HR" && (
                             <td>
                               <span
@@ -1184,31 +1203,35 @@ function App() {
                           <td style={{ color: "var(--text-tertiary)" }}>
                             {new Date(d.uploaded_at).toLocaleDateString()}
                           </td>
-                          <td style={{ display: "flex", gap: "8px", alignItems: "center" }}>
-                            <button
-                              className="btn-toggle-activate"
-                              onClick={() => handleDownloadDocument(d)}
-                              title={`Download ${d.document_name}`}
-                            >
-                              ⬇ Download
-                            </button>
-                            {user.role === "HR" && (
-                              d.status === "active" ? (
-                                <button
-                                  className="btn-toggle-deactivate"
-                                  onClick={() => toggleDocumentStatus(d)}
-                                >
-                                  Deactivate ✕
-                                </button>
-                              ) : (
-                                <button
-                                  className="btn-toggle-activate"
-                                  onClick={() => toggleDocumentStatus(d)}
-                                >
-                                  Activate ✓
-                                </button>
-                              )
-                            )}
+                          <td>
+                            <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
+                              <button
+                                className="btn-download-doc"
+                                onClick={() => downloadDocument(d)}
+                                disabled={downloadingId === d.document_id}
+                                title={`Download ${d.document_name}`}
+                              >
+                                {downloadingId === d.document_id ? "⏳ Downloading..." : "⬇ Download PDF"}
+                              </button>
+
+                              {user.role === "HR" && (
+                                d.status === "active" ? (
+                                  <button
+                                    className="btn-toggle-deactivate"
+                                    onClick={() => toggleDocumentStatus(d)}
+                                  >
+                                    Deactivate ✕
+                                  </button>
+                                ) : (
+                                  <button
+                                    className="btn-toggle-activate"
+                                    onClick={() => toggleDocumentStatus(d)}
+                                  >
+                                    Activate ✓
+                                  </button>
+                                )
+                              )}
+                            </div>
                           </td>
                         </tr>
                       ))}

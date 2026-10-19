@@ -279,6 +279,194 @@ def distance_to_similarity(distance: float) -> float:
     return max(0.0, min(1.0, round(1.0 - (distance / 2.0), 4)))
 
 
+def is_similar_question(q1: str, q2: str, threshold: float = 0.78) -> bool:
+    """Checks if two questions are semantically identical or nearly identical."""
+    s1 = (q1 or "").strip().lower()
+    s2 = (q2 or "").strip().lower()
+    if not s1 or not s2:
+        return False
+    if s1 == s2:
+        return True
+
+    # Strip common punctuation
+    clean1 = "".join(c for c in s1 if c.isalnum() or c.isspace()).strip()
+    clean2 = "".join(c for c in s2 if c.isalnum() or c.isspace()).strip()
+    if clean1 == clean2:
+        return True
+
+    # Word set overlap (Jaccard)
+    words1 = set(clean1.split())
+    words2 = set(clean2.split())
+    if words1 and words2:
+        jaccard = len(words1 & words2) / len(words1 | words2)
+        if jaccard >= 0.70:
+            return True
+
+    # Embedding cosine similarity
+    try:
+        e1 = embedding_model.encode([q1])[0]
+        e2 = embedding_model.encode([q2])[0]
+        dot = float(sum(a * b for a, b in zip(e1, e2)))
+        norm1 = float(sum(a * a for a in e1) ** 0.5)
+        norm2 = float(sum(b * b for b in e2) ** 0.5)
+        if norm1 > 0 and norm2 > 0:
+            cos_sim = dot / (norm1 * norm2)
+            if cos_sim >= threshold:
+                return True
+    except Exception as e:
+        print("[Auto-Supersede] Similarity check error:", e)
+
+    return False
+
+
+def auto_supersede_older_knowledge(
+    question: str,
+    knowledge_type: str,
+    target_employee_id: str = "",
+    target_employee_username: str = "",
+    exclude_knowledge_id: Optional[str] = None,
+) -> List[str]:
+    """
+    Finds and automatically deactivates (supersedes) older approved HR knowledge entries
+    that answer the same (or semantically similar) question.
+    - If knowledge_type is 'employee_specific': deactivates older answers for that specific employee.
+    - If knowledge_type is general ('general_policy' or 'general_hr_information'):
+      deactivates older general answers for the same question.
+    Returns list of superseded knowledge_ids.
+    """
+    superseded_ids = []
+    try:
+        approved_items = hr_knowledge.get_all_knowledge(status_filter="approved")
+        target_emp_user_norm = (target_employee_username or "").strip().lower()
+        target_emp_id_norm = (target_employee_id or "").strip()
+
+        for item in approved_items:
+            k_id = item.get("knowledge_id")
+            if not k_id or (exclude_knowledge_id and k_id == exclude_knowledge_id):
+                continue
+
+            item_type = item.get("knowledge_type") or "general_policy"
+            item_question = item.get("question", "")
+
+            # Check scope match
+            if knowledge_type == "employee_specific":
+                # Only supersede if older item was also employee-specific for this employee
+                if item_type == "employee_specific":
+                    older_emp_user = ""
+                    older_emp_id = ""
+                    src_req_id = item.get("source_request_id")
+                    if src_req_id:
+                        req = hr_requests.get_request_by_id(src_req_id)
+                        if req:
+                            older_emp_user = (req.get("employee_username") or "").strip().lower()
+                            older_emp_id = (req.get("employee_id") or "").strip()
+
+                    if not older_emp_user and not older_emp_id:
+                        try:
+                            k_col = client.get_or_create_collection(name="approved_hr_knowledge")
+                            c_data = k_col.get(ids=[k_id], include=["metadatas"])
+                            if c_data and c_data.get("metadatas") and c_data["metadatas"][0]:
+                                older_emp_user = (c_data["metadatas"][0].get("target_employee_username") or "").strip().lower()
+                                older_emp_id = (c_data["metadatas"][0].get("target_employee_id") or "").strip()
+                        except Exception:
+                            pass
+
+                    emp_matches = False
+                    if target_emp_user_norm and older_emp_user and target_emp_user_norm == older_emp_user:
+                        emp_matches = True
+                    elif target_emp_id_norm and older_emp_id and target_emp_id_norm == older_emp_id:
+                        emp_matches = True
+
+                    if emp_matches and is_similar_question(question, item_question):
+                        hr_knowledge.set_knowledge_status(k_id, "inactive")
+                        sync_chroma_knowledge_status(k_id, "inactive")
+                        superseded_ids.append(k_id)
+                        print(f"[Auto-Supersede] Deactivated older employee-specific knowledge '{k_id}' ('{item_question}': '{item.get('answer')}') for {target_employee_username}")
+            else:
+                # General policy or FAQ
+                if item_type != "employee_specific":
+                    if is_similar_question(question, item_question):
+                        hr_knowledge.set_knowledge_status(k_id, "inactive")
+                        sync_chroma_knowledge_status(k_id, "inactive")
+                        superseded_ids.append(k_id)
+                        print(f"[Auto-Supersede] Deactivated older general knowledge '{k_id}' ('{item_question}': '{item.get('answer')}')")
+
+    except Exception as e:
+        print("[Auto-Supersede] Error during supersede check:", e)
+
+    return superseded_ids
+
+
+def cleanup_historical_duplicate_knowledge():
+    """
+    Runs on startup: scans all approved knowledge items.
+    If multiple approved answers exist for the same question/employee,
+    keeps only the newest (latest created_at) active and deactivates the older duplicates.
+    """
+    try:
+        approved_items = hr_knowledge.get_all_knowledge(status_filter="approved")
+        if not approved_items:
+            return
+
+        groups = {}
+        for item in approved_items:
+            k_id = item.get("knowledge_id")
+            if not k_id:
+                continue
+
+            q_norm = "".join(c for c in item.get("question", "").strip().lower() if c.isalnum() or c.isspace()).strip()
+            k_type = item.get("knowledge_type") or "general_policy"
+
+            emp_key = "general"
+            if k_type == "employee_specific":
+                src_req_id = item.get("source_request_id")
+                if src_req_id:
+                    req = hr_requests.get_request_by_id(src_req_id)
+                    if req and req.get("employee_username"):
+                        emp_key = f"emp_{req['employee_username'].strip().lower()}"
+                if emp_key == "general":
+                    try:
+                        k_col = client.get_or_create_collection(name="approved_hr_knowledge")
+                        c_data = k_col.get(ids=[k_id], include=["metadatas"])
+                        if c_data and c_data.get("metadatas") and c_data["metadatas"][0]:
+                            u = c_data["metadatas"][0].get("target_employee_username")
+                            if u:
+                                emp_key = f"emp_{u.strip().lower()}"
+                    except Exception:
+                        pass
+
+            group_key = (emp_key, q_norm)
+            groups.setdefault(group_key, []).append(item)
+
+        total_superseded = 0
+        for group_key, items in groups.items():
+            if len(items) > 1:
+                items.sort(key=lambda x: x.get("created_at") or "", reverse=True)
+                newest = items[0]
+                older_duplicates = items[1:]
+                for older in older_duplicates:
+                    old_id = older["knowledge_id"]
+                    hr_knowledge.set_knowledge_status(old_id, "inactive")
+                    sync_chroma_knowledge_status(old_id, "inactive")
+                    total_superseded += 1
+                    print(f"[Auto-Supersede Startup] Deactivated duplicate/older knowledge '{old_id}' ('{older.get('question')}': '{older.get('answer')}') in favor of newest '{newest['knowledge_id']}' ('{newest.get('answer')}')")
+
+        if total_superseded > 0:
+            print(f"[Auto-Supersede Startup] Completed cleanup: {total_superseded} outdated duplicate knowledge entries deactivated.")
+    except Exception as e:
+        print("[Auto-Supersede Startup] Error during startup cleanup:", e)
+
+
+# Run startup cleanup on initial import
+cleanup_historical_duplicate_knowledge()
+
+
+@app.on_event("startup")
+def startup_event():
+    cleanup_historical_duplicate_knowledge()
+
+
+
 # ============================================================
 # PUBLIC / HEALTH ENDPOINTS
 # ============================================================
@@ -1282,6 +1470,20 @@ def respond_to_hr_request(
                     src_doc_ver = s.get("version")
                     break
 
+        target_emp_id = ticket.get("employee_id", "")
+        target_emp_user = ticket.get("employee_username", "")
+        k_type = respond_data.knowledge_type or "general_policy"
+
+        # Auto-supersede: deactivate any older approved answers for this question/employee
+        superseded = auto_supersede_older_knowledge(
+            question=ticket["question"],
+            knowledge_type=k_type,
+            target_employee_id=target_emp_id,
+            target_employee_username=target_emp_user,
+        )
+        if superseded:
+            print(f"[Auto-Supersede] Superseded {len(superseded)} older knowledge items for ticket '{request_id}': {superseded}")
+
         created_knowledge = hr_knowledge.create_knowledge_item(
             question=ticket["question"],
             answer=response_text,
@@ -1291,10 +1493,10 @@ def respond_to_hr_request(
             source_document_id=src_doc_id,
             source_document_version=src_doc_ver,
             status="approved",
-            knowledge_type=respond_data.knowledge_type or "general_policy",
+            knowledge_type=k_type,
         )
-        created_knowledge["target_employee_id"] = ticket.get("employee_id", "")
-        created_knowledge["target_employee_username"] = ticket.get("employee_username", "")
+        created_knowledge["target_employee_id"] = target_emp_id
+        created_knowledge["target_employee_username"] = target_emp_user
         embed_and_index_knowledge(created_knowledge)
 
     # Phase 6: Resilient, non-blocking email notification to Employee
@@ -1348,26 +1550,14 @@ def create_hr_knowledge_entry(
     if not question or not answer:
         raise HTTPException(status_code=400, detail="Question and answer cannot be empty.")
 
-    # Check for near-identical duplicate in ChromaDB approved_hr_knowledge
-    k_col = client.get_or_create_collection("approved_hr_knowledge")
-    if k_col.count() > 0:
-        query_emb = embedding_model.encode(question)
-        dup_results = k_col.query(
-            query_embeddings=[query_emb.tolist()],
-            n_results=1,
-            where={"status": "approved"}
+    k_type = data.knowledge_type or "general_policy"
+    if (data.status or "approved") == "approved":
+        superseded = auto_supersede_older_knowledge(
+            question=question,
+            knowledge_type=k_type,
         )
-        if dup_results and dup_results.get("distances") and dup_results["distances"][0]:
-            closest_dist = dup_results["distances"][0][0]
-            if closest_dist < 0.10:  # Very high semantic similarity
-                existing_meta = dup_results["metadatas"][0][0]
-                existing_id = existing_meta.get("knowledge_id")
-                return {
-                    "message": "Similar HR knowledge item already exists.",
-                    "warning": "duplicate_detected",
-                    "existing_knowledge_id": existing_id,
-                    "knowledge": hr_knowledge.get_knowledge_by_id(existing_id)
-                }
+        if superseded:
+            print(f"[Auto-Supersede] Superseded {len(superseded)} older knowledge items: {superseded}")
 
     item = hr_knowledge.create_knowledge_item(
         question=question,
@@ -1378,7 +1568,7 @@ def create_hr_knowledge_entry(
         source_document_id=data.source_document_id,
         source_document_version=data.source_document_version,
         status=data.status or "approved",
-        knowledge_type=data.knowledge_type or "general_policy",
+        knowledge_type=k_type,
     )
 
     if item["status"] == "approved":
@@ -1444,6 +1634,24 @@ def activate_hr_knowledge(
     item = hr_knowledge.get_knowledge_by_id(knowledge_id)
     if not item:
         raise HTTPException(status_code=404, detail="HR knowledge item not found.")
+
+    # Auto-supersede other conflicting approved answers when activating this item
+    src_req_id = item.get("source_request_id")
+    target_emp_user = ""
+    target_emp_id = ""
+    if src_req_id:
+        req = hr_requests.get_request_by_id(src_req_id)
+        if req:
+            target_emp_user = req.get("employee_username", "")
+            target_emp_id = req.get("employee_id", "")
+
+    auto_supersede_older_knowledge(
+        question=item["question"],
+        knowledge_type=item.get("knowledge_type") or "general_policy",
+        target_employee_id=target_emp_id,
+        target_employee_username=target_emp_user,
+        exclude_knowledge_id=knowledge_id,
+    )
 
     updated = hr_knowledge.set_knowledge_status(knowledge_id, "approved")
     sync_chroma_knowledge_status(knowledge_id, "approved")

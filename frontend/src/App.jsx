@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import "./App.css";
 
 const API_BASE =
@@ -6,12 +6,6 @@ const API_BASE =
   "https://mini-rag-chatbot-production-571b.up.railway.app";
 
 function App() {
-  // Theme state: dark / light
-  const [theme, setTheme] = useState(
-    localStorage.getItem("hr_theme") || "light"
-  );
-
-  // Auth state
   const [token, setToken] = useState(localStorage.getItem("token") || "");
   const [user, setUser] = useState(
     JSON.parse(localStorage.getItem("user") || "null")
@@ -23,27 +17,14 @@ function App() {
   const [loginError, setLoginError] = useState("");
   const [loggingIn, setLoggingIn] = useState(false);
 
-  // Navigation view: "chat" | "requests" | "policies" | "admin"
-  const [activeView, setActiveView] = useState("chat");
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-
-  // Chat & Conversation state
-  const [question, setQuestion] = useState("");
-  const [messages, setMessages] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [historyItems, setHistoryItems] = useState([
-    { id: "h1", text: "Can i bring my family to office?", time: "Today" },
-    { id: "h2", text: "What is the telecommuting and remote work policy?", time: "Today" },
-    { id: "h3", text: "How do I claim internet expense reimbursements?", time: "Yesterday" },
-    { id: "h4", text: "What is the bereavement leave policy?", time: "7 days" },
-  ]);
-
-  // Main app data
+  // Main app state
   const [documents, setDocuments] = useState([]);
   const [hrRequests, setHrRequests] = useState([]);
-  const [hrKnowledgeList, setHrKnowledgeList] = useState([]);
-  const [statusMessage, setStatusMessage] = useState("");
+  const [question, setQuestion] = useState("");
+  const [responseObj, setResponseObj] = useState(null);
+  const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [statusMessage, setStatusMessage] = useState("");
 
   // Ask HR ticket state
   const [submittingTicket, setSubmittingTicket] = useState(false);
@@ -56,33 +37,21 @@ function App() {
   const [saveAsKnowledge, setSaveAsKnowledge] = useState(true);
   const [knowledgeTypeChoice, setKnowledgeTypeChoice] = useState("general_policy");
   const [respondingToTicket, setRespondingToTicket] = useState(false);
-  const [downloadingId, setDownloadingId] = useState(null);
 
-  const chatEndRef = useRef(null);
+  // HR Knowledge base state
+  const [hrKnowledgeList, setHrKnowledgeList] = useState([]);
 
   const authHeaders = {
     Authorization: `Bearer ${token}`,
   };
 
-  // Toggle Theme
-  const toggleTheme = () => {
-    const nextTheme = theme === "light" ? "dark" : "light";
-    setTheme(nextTheme);
-    localStorage.setItem("hr_theme", nextTheme);
-  };
-
-  useEffect(() => {
-    document.documentElement.setAttribute("data-theme", theme);
-  }, [theme]);
-
-  // Logout
   const handleLogout = () => {
     setToken("");
     setUser(null);
     localStorage.removeItem("token");
     localStorage.removeItem("user");
     setQuestion("");
-    setMessages([]);
+    setResponseObj(null);
     setStatusMessage("");
     setDocuments([]);
     setHrRequests([]);
@@ -90,7 +59,6 @@ function App() {
     setSelectedTicket(null);
   };
 
-  // Login
   const handleLogin = async (e) => {
     if (e) e.preventDefault();
     if (!loginUsername.trim() || !loginPassword.trim()) {
@@ -101,9 +69,6 @@ function App() {
     setLoggingIn(true);
     setLoginError("");
 
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 12000);
-
     try {
       const res = await fetch(`${API_BASE}/login`, {
         method: "POST",
@@ -112,10 +77,7 @@ function App() {
           username: loginUsername.trim(),
           password: loginPassword,
         }),
-        signal: controller.signal,
       });
-
-      clearTimeout(timeoutId);
 
       const data = await res.json();
       if (res.ok) {
@@ -125,18 +87,12 @@ function App() {
         localStorage.setItem("user", JSON.stringify(data.user));
         setLoginUsername("");
         setLoginPassword("");
-        setActiveView("chat");
       } else {
         setLoginError(data.detail || "Invalid credentials.");
       }
     } catch (error) {
-      clearTimeout(timeoutId);
       console.error("Login error:", error);
-      if (error.name === "AbortError") {
-        setLoginError("Backend connection timed out. Railway container is currently deploying or starting up. Please check your Railway dashboard.");
-      } else {
-        setLoginError("Could not connect to backend server. Please check Railway deployment status.");
-      }
+      setLoginError("Could not connect to backend.");
     } finally {
       setLoggingIn(false);
     }
@@ -147,17 +103,19 @@ function App() {
     setLoginPassword(password);
   };
 
-  // Fetch Documents
   const fetchDocuments = async () => {
-    if (!token) return;
+    if (!token || user?.role !== "HR") return;
+
     try {
       const res = await fetch(`${API_BASE}/documents`, {
         headers: authHeaders,
       });
+
       if (res.status === 401) {
         handleLogout();
         return;
       }
+
       if (res.ok) {
         const data = await res.json();
         setDocuments(data.documents || []);
@@ -167,17 +125,19 @@ function App() {
     }
   };
 
-  // Fetch HR Requests
   const fetchHrRequests = async () => {
     if (!token) return;
+
     try {
       const res = await fetch(`${API_BASE}/hr-requests`, {
         headers: authHeaders,
       });
+
       if (res.status === 401) {
         handleLogout();
         return;
       }
+
       if (res.ok) {
         const data = await res.json();
         setHrRequests(data.requests || []);
@@ -187,17 +147,19 @@ function App() {
     }
   };
 
-  // Fetch HR Knowledge
   const fetchHrKnowledge = async () => {
     if (!token || user?.role !== "HR") return;
+
     try {
       const res = await fetch(`${API_BASE}/hr-knowledge`, {
         headers: authHeaders,
       });
+
       if (res.status === 401) {
         handleLogout();
         return;
       }
+
       if (res.ok) {
         const data = await res.json();
         setHrKnowledgeList(data.knowledge || []);
@@ -207,169 +169,39 @@ function App() {
     }
   };
 
-  useEffect(() => {
-    if (token) {
-      fetchDocuments();
-      fetchHrRequests();
-      if (user?.role === "HR") {
+  const toggleKnowledgeStatus = async (item) => {
+    try {
+      const isCurrentlyApproved = item.status === "approved";
+      const url = isCurrentlyApproved
+        ? `${API_BASE}/hr-knowledge/${item.knowledge_id}`
+        : `${API_BASE}/hr-knowledge/${item.knowledge_id}/activate`;
+      const method = isCurrentlyApproved ? "DELETE" : "POST";
+
+      const res = await fetch(url, {
+        method,
+        headers: authHeaders,
+      });
+
+      const data = await res.json();
+      if (res.ok) {
+        setStatusMessage(`ℹ️ ${data.message}`);
         fetchHrKnowledge();
       }
+    } catch (error) {
+      console.error("Failed to toggle knowledge status:", error);
+    }
+  };
+
+  useEffect(() => {
+    if (token) {
+      if (user?.role === "HR") {
+        fetchDocuments();
+        fetchHrKnowledge();
+      }
+      fetchHrRequests();
     }
   }, [token, user]);
 
-  useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, loading]);
-
-  // Ask Question / Chat
-  const handleAskQuestion = async (customQ) => {
-    const qToSend = (typeof customQ === "string" ? customQ : question).trim();
-    if (!qToSend) return;
-
-    setActiveView("chat");
-    setQuestion("");
-    setTicketSuccessMsg("");
-
-    const userMsg = { sender: "user", text: qToSend, timestamp: new Date().toLocaleTimeString() };
-    setMessages((prev) => [...prev, userMsg]);
-    setLoading(true);
-
-    // Add to sidebar history if new
-    setHistoryItems((prev) => {
-      if (!prev.some((h) => h.text.toLowerCase() === qToSend.toLowerCase())) {
-        return [{ id: `h_${Date.now()}`, text: qToSend, time: "Today" }, ...prev];
-      }
-      return prev;
-    });
-
-    try {
-      const res = await fetch(`${API_BASE}/chat`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...authHeaders,
-        },
-        body: JSON.stringify({
-          question: qToSend,
-        }),
-      });
-
-      if (res.status === 401) {
-        handleLogout();
-        return;
-      }
-
-      const data = await res.json();
-      const botMsg = {
-        sender: "bot",
-        originalQuestion: qToSend,
-        answer: data.answer || "No response received.",
-        status: data.status || "answered",
-        confidence: data.confidence_score,
-        sources: data.sources || [],
-        searchQuery: data.search_query,
-        retrievedContext: data.retrieved_context,
-        timestamp: new Date().toLocaleTimeString(),
-      };
-      setMessages((prev) => [...prev, botMsg]);
-    } catch (error) {
-      console.error(error);
-      const errMsg = {
-        sender: "bot",
-        originalQuestion: qToSend,
-        answer: "Could not connect to the backend service. Please verify your connection.",
-        status: "service_unavailable",
-        confidence: 0,
-        sources: [],
-        timestamp: new Date().toLocaleTimeString(),
-      };
-      setMessages((prev) => [...prev, errMsg]);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // Submit HR Ticket from chat
-  const handleAskHR = async (botMsg) => {
-    if (!botMsg) return;
-    setSubmittingTicket(true);
-
-    try {
-      const res = await fetch(`${API_BASE}/hr-requests`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...authHeaders,
-        },
-        body: JSON.stringify({
-          question: botMsg.originalQuestion,
-          search_query: botMsg.searchQuery || botMsg.originalQuestion,
-          retrieved_context: botMsg.retrievedContext || "",
-          sources: botMsg.sources || [],
-        }),
-      });
-
-      const data = await res.json();
-      if (res.ok) {
-        setTicketSuccessMsg(
-          `✅ Ticket #${data.request.request_id} submitted to HR. Track status in 'My Requests'.`
-        );
-        fetchHrRequests();
-      } else {
-        alert(data.detail || "Could not submit HR ticket.");
-      }
-    } catch (error) {
-      console.error(error);
-      alert("Failed to submit request to HR.");
-    } finally {
-      setSubmittingTicket(false);
-    }
-  };
-
-  // HR Responds to ticket
-  const submitHRResponse = async (e) => {
-    if (e) e.preventDefault();
-    if (!selectedTicket || !hrAnswerText.trim()) return;
-
-    setRespondingToTicket(true);
-    try {
-      const res = await fetch(
-        `${API_BASE}/hr-requests/${selectedTicket.request_id}/respond`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            ...authHeaders,
-          },
-          body: JSON.stringify({
-            response: hrAnswerText.trim(),
-            status: hrStatusChoice,
-            save_as_knowledge: saveAsKnowledge,
-            knowledge_type: knowledgeTypeChoice,
-          }),
-        }
-      );
-
-      const data = await res.json();
-      if (res.ok) {
-        setStatusMessage(`✅ Response submitted for Ticket #${selectedTicket.request_id}!`);
-        setSelectedTicket(null);
-        setHrAnswerText("");
-        setSaveAsKnowledge(true);
-        fetchHrRequests();
-        fetchHrKnowledge();
-      } else {
-        alert(data.detail || "Failed to submit response.");
-      }
-    } catch (error) {
-      console.error(error);
-      alert("Could not connect to backend.");
-    } finally {
-      setRespondingToTicket(false);
-    }
-  };
-
-  // Upload PDF Policy
   const uploadFile = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
@@ -403,41 +235,6 @@ function App() {
     }
   };
 
-  // Download Policy Document PDF
-  const downloadDocument = async (doc) => {
-    try {
-      setDownloadingId(doc.document_id);
-      const res = await fetch(`${API_BASE}/documents/${doc.document_id}/download`, {
-        headers: authHeaders,
-      });
-
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        alert(err.detail || "Failed to download document PDF.");
-        return;
-      }
-
-      const blob = await res.blob();
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      const filename = doc.document_name.toLowerCase().endsWith(".pdf")
-        ? doc.document_name
-        : `${doc.document_name}.pdf`;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      window.URL.revokeObjectURL(url);
-      document.body.removeChild(a);
-    } catch (err) {
-      console.error("Failed to download document:", err);
-      alert("Error downloading document: " + err.message);
-    } finally {
-      setDownloadingId(null);
-    }
-  };
-
-  // Toggle Document Active / Inactive Status
   const toggleDocumentStatus = async (doc) => {
     try {
       const isCurrentlyActive = doc.status === "active";
@@ -455,161 +252,205 @@ function App() {
       if (res.ok) {
         setStatusMessage(`ℹ️ ${data.message}`);
         fetchDocuments();
-      } else {
-        alert(data.detail || "Failed to update document status.");
       }
     } catch (error) {
       console.error("Failed to update status:", error);
     }
   };
 
-  // Toggle HR Knowledge Status
-  const toggleKnowledgeStatus = async (item) => {
-    try {
-      const isCurrentlyApproved = item.status === "approved";
-      const url = isCurrentlyApproved
-        ? `${API_BASE}/hr-knowledge/${item.knowledge_id}`
-        : `${API_BASE}/hr-knowledge/${item.knowledge_id}/activate`;
-      const method = isCurrentlyApproved ? "DELETE" : "POST";
+  const askQuestion = async () => {
+    if (!question.trim()) return;
 
-      const res = await fetch(url, {
-        method,
-        headers: authHeaders,
+    setLoading(true);
+    setTicketSuccessMsg("");
+    setResponseObj({
+      status: "loading",
+      answer: "Searching policy context and generating grounded answer...",
+    });
+
+    try {
+      const res = await fetch(`${API_BASE}/chat`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...authHeaders,
+        },
+        body: JSON.stringify({
+          question: question,
+        }),
+      });
+
+      if (res.status === 401) {
+        handleLogout();
+        return;
+      }
+
+      const data = await res.json();
+      setResponseObj(data);
+    } catch (error) {
+      console.error(error);
+      setResponseObj({
+        status: "service_unavailable",
+        answer: "Could not connect to the backend service.",
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleAskHR = async () => {
+    if (!responseObj) return;
+
+    setSubmittingTicket(true);
+    try {
+      const res = await fetch(`${API_BASE}/hr-requests`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...authHeaders,
+        },
+        body: JSON.stringify({
+          question: question,
+          search_query: responseObj.search_query || question,
+          retrieved_context: responseObj.retrieved_context || "",
+          sources: responseObj.sources || [],
+        }),
       });
 
       const data = await res.json();
       if (res.ok) {
-        setStatusMessage(`ℹ️ ${data.message}`);
-        fetchHrKnowledge();
+        setTicketSuccessMsg(
+          `✅ Ticket #${data.request.request_id} has been submitted to HR. You can track its status in 'My HR Requests' below.`
+        );
+        fetchHrRequests();
       } else {
-        alert(data.detail || "Failed to update knowledge status.");
+        alert(data.detail || "Could not submit HR ticket.");
       }
     } catch (error) {
-      console.error("Failed to toggle knowledge status:", error);
+      console.error(error);
+      alert("Failed to submit request to HR.");
+    } finally {
+      setSubmittingTicket(false);
     }
   };
 
-  // Reset / Clear chat & Immediately return to landing screen
-  const newChat = () => {
-    setActiveView("chat");
-    setMessages([]);
+  const submitHRResponse = async (e) => {
+    if (e) e.preventDefault();
+    if (!selectedTicket || !hrAnswerText.trim()) return;
+
+    setRespondingToTicket(true);
+    try {
+      const res = await fetch(
+        `${API_BASE}/hr-requests/${selectedTicket.request_id}/respond`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...authHeaders,
+          },
+          body: JSON.stringify({
+            response: hrAnswerText.trim(),
+            status: hrStatusChoice,
+            save_as_knowledge: saveAsKnowledge,
+            knowledge_type: knowledgeTypeChoice,
+          }),
+        }
+      );
+
+      const data = await res.json();
+      if (res.ok) {
+        const knowMsg = data.knowledge
+          ? " and added to Reusable HR Knowledge Base!"
+          : "!";
+        setStatusMessage(
+          `✅ Response submitted for Ticket #${selectedTicket.request_id}${knowMsg}`
+        );
+        setSelectedTicket(null);
+        setHrAnswerText("");
+        setSaveAsKnowledge(true);
+        fetchHrRequests();
+        fetchHrKnowledge();
+      } else {
+        alert(data.detail || "Failed to submit response.");
+      }
+    } catch (error) {
+      console.error(error);
+      alert("Could not connect to backend.");
+    } finally {
+      setRespondingToTicket(false);
+    }
+  };
+
+  const newChat = async () => {
+    try {
+      await fetch(`${API_BASE}/reset`, {
+        method: "POST",
+        headers: authHeaders,
+      });
+      setStatusMessage("Conversation memory cleared.");
+    } catch (error) {
+      console.error(error);
+    }
+
     setQuestion("");
+    setResponseObj(null);
     setTicketSuccessMsg("");
-
-    fetch(`${API_BASE}/reset`, {
-      method: "POST",
-      headers: authHeaders,
-    }).catch((err) => console.error("Reset error:", err));
   };
 
-  // Quick export chat
-  const exportChat = () => {
-    if (messages.length === 0) {
-      alert("No messages to export.");
-      return;
-    }
-    const text = messages
-      .map((m) => `[${m.timestamp}] ${m.sender === "user" ? "You" : "Chatbot"}: ${m.sender === "user" ? m.text : m.answer}`)
-      .join("\n\n");
-    const blob = new Blob([text], { type: "text/plain" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `chatbot-chat-${Date.now()}.txt`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
-  // Helper for user display name
-  const getUserDisplayName = () => {
-    if (!user || !user.username) return "Member";
-    const uname = user.username.toLowerCase();
-    if (uname.includes("hrteam") || user.role === "HR") return "HR Team";
-    if (uname.includes("pawarutkarsh")) return "Utkarsh";
-    const namePart = uname.split("@")[0].replace(/[0-9]/g, "");
-    return namePart.charAt(0).toUpperCase() + namePart.slice(1);
-  };
-
-  // ------------------------------------------------------------
-  // AUTHENTICATION / LOGIN SCREEN
-  // ------------------------------------------------------------
+  // LOGIN SCREEN
   if (!token || !user) {
     return (
-      <div className="auth-wrapper" data-theme={theme}>
-        <div className="auth-top-controls">
-          <button
-            onClick={toggleTheme}
-            className="top-action-btn theme-toggle-btn"
-            title="Toggle theme"
-          >
-            {theme === "light" ? "🌙" : "☀️"}
-          </button>
-        </div>
+      <div className="login-container">
+        <div className="login-card">
+          <h1>🔐 HR RAG Assistant</h1>
+          <p className="subtitle">Sign in to access HR policy intelligence & support</p>
 
-        <div className="auth-card">
-          <div className="auth-sphere-wrap">
-            <div className="auth-sphere"></div>
-          </div>
-
-          <h1 className="auth-title">HR Policy Chatbot</h1>
-          <p className="auth-subtitle">
-            Grounded Policy Intelligence & Human Service Recovery
-          </p>
-
-          <form onSubmit={handleLogin} className="auth-form">
-            <div className="auth-field-group">
-              <label className="auth-label">Account Username or Email</label>
+          <form onSubmit={handleLogin} className="login-form">
+            <div className="form-group">
+              <label>Email / Username</label>
               <input
                 type="text"
-                className="auth-input"
-                placeholder="e.g. pawarutkarsh1010@gmail.com"
+                placeholder="e.g., employee@example.com"
                 value={loginUsername}
                 onChange={(e) => setLoginUsername(e.target.value)}
                 required
               />
             </div>
 
-            <div className="auth-field-group">
-              <label className="auth-label">Password</label>
+            <div className="form-group">
+              <label>Password</label>
               <input
                 type="password"
-                className="auth-input"
-                placeholder="••••••••"
+                placeholder="Enter password"
                 value={loginPassword}
                 onChange={(e) => setLoginPassword(e.target.value)}
                 required
               />
             </div>
 
-            {loginError && (
-              <div style={{ color: "#ef4444", fontSize: "13px", fontWeight: "600", marginTop: "4px" }}>
-                ⚠️ {loginError}
-              </div>
-            )}
+            {loginError && <div className="error-alert">{loginError}</div>}
 
-            <button type="submit" className="btn-auth-submit" disabled={loggingIn}>
-              {loggingIn ? "Signing in..." : "Continue to Chatbot →"}
+            <button type="submit" className="btn-primary" disabled={loggingIn}>
+              {loggingIn ? "Authenticating..." : "Sign In"}
             </button>
           </form>
 
-          <div className="quick-demo-section">
-            <div className="quick-demo-heading">Quick Test Accounts</div>
-            <div className="quick-demo-buttons">
+          <div className="seed-accounts-box">
+            <p className="seed-title">💡 Dev Quick Login (Test Accounts):</p>
+            <div className="seed-btn-group">
               <button
                 type="button"
-                className="btn-demo-quick"
-                onClick={() => quickLogin("pawarutkarsh1010@gmail.com", "Utkarsh@123")}
+                className="btn-seed"
+                onClick={() => quickLogin("employee@example.com", "employee123")}
               >
-                👤 Employee
-                <span>Utkarsh Pawar</span>
+                👤 Employee Account
               </button>
               <button
                 type="button"
-                className="btn-demo-quick"
-                onClick={() => quickLogin("hrteam.ucc@gmail.com", "ucchrteam@2026")}
+                className="btn-seed"
+                onClick={() => quickLogin("hr@example.com", "hr123")}
               >
-                👔 HR Admin
-                <span>HR Support Team</span>
+                🛡️ HR Admin Account
               </button>
             </div>
           </div>
@@ -618,907 +459,535 @@ function App() {
     );
   }
 
-  // Count pending tickets for badges
-  const pendingTicketsCount = hrRequests.filter((r) => r.status === "Pending").length;
-  const myRequestsCount = user.role === "HR" ? hrRequests.length : hrRequests.filter((r) => r.employee_username === user.username).length;
+  // AUTHENTICATED APP SCREEN
+  const isHR = user.role === "HR";
+  const activeCount = documents.filter((d) => d.status === "active").length;
+  const pendingCount = hrRequests.filter((r) => r.status === "Pending").length;
 
-  // ------------------------------------------------------------
-  // MAIN DASHBOARD INTERFACE
-  // ------------------------------------------------------------
   return (
-    <div className="app-canvas" data-theme={theme}>
-      <div className="cortex-window">
-        {/* ============================================================ */}
-        {/* LEFT SIDEBAR                                                 */}
-        {/* ============================================================ */}
-        <aside className={`cortex-sidebar ${sidebarCollapsed ? "collapsed" : ""}`}>
-          <div className="sidebar-header">
-            <div className="brand-badge" onClick={newChat}>
-              <div className="brand-logo-icon">✦</div>
-              {!sidebarCollapsed && <span className="brand-title">Chatbot</span>}
-            </div>
-            <button
-              className="brand-collapse-btn"
-              onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
-              title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-            >
-              {sidebarCollapsed ? "❯" : "❮"}
-            </button>
+    <div className="container">
+      {/* TOP USER NAVBAR */}
+      <header className="header">
+        <div className="user-bar">
+          <div className="user-info">
+            <span className="user-name">👤 {user.username}</span>
+            <span className={`role-badge role-${user.role.toLowerCase()}`}>
+              {user.role}
+            </span>
+          </div>
+          <button className="btn-logout" onClick={handleLogout}>
+            Logout 🚪
+          </button>
+        </div>
+
+        <h1>📑 Mini HR RAG Assistant</h1>
+        <p className="subtitle">
+          {isHR
+            ? "HR Administrator Portal — Document Ingestion, Ticket Queue & Policy Q&A"
+            : "Employee Portal — Grounded Policy Assistant & Ask HR Support"}
+        </p>
+      </header>
+
+      {/* HR-ONLY: DOCUMENT MANAGEMENT SECTION */}
+      {isHR && (
+        <section className="section doc-section">
+          <div className="section-title-row">
+            <h2>
+              📚 Document Management ({activeCount} active / {documents.length} total)
+            </h2>
           </div>
 
-          {!sidebarCollapsed && (
-            <>
-              <button className="btn-new-chat" onClick={newChat}>
-                <span>+</span> New chat
-              </button>
-
-              <div className="sidebar-search-wrap">
-                <span className="search-icon">🔍</span>
-                <input type="text" placeholder="Search" />
-                <span className="search-shortcut-pill">⌘K</span>
-              </div>
-            </>
-          )}
-
-          <nav className="sidebar-nav">
-            <button
-              className={`nav-item-btn ${activeView === "chat" ? "active" : ""}`}
-              onClick={() => setActiveView("chat")}
-            >
-              <div className="nav-item-left">
-                <span className="nav-icon">🌐</span>
-                {!sidebarCollapsed && <span>Explore</span>}
-              </div>
-            </button>
-
-            {user.role !== "HR" && (
-              <button
-                className={`nav-item-btn ${activeView === "requests" ? "active" : ""}`}
-                onClick={() => setActiveView("requests")}
-              >
-                <div className="nav-item-left">
-                  <span className="nav-icon">📁</span>
-                  {!sidebarCollapsed && <span>My Requests</span>}
-                </div>
-                {!sidebarCollapsed && myRequestsCount > 0 && (
-                  <span className="nav-badge">{myRequestsCount}</span>
-                )}
-              </button>
-            )}
-
-            <button
-              className={`nav-item-btn ${activeView === "policies" ? "active" : ""}`}
-              onClick={() => setActiveView("policies")}
-            >
-              <div className="nav-item-left">
-                <span className="nav-icon">📖</span>
-                {!sidebarCollapsed && <span>Policies</span>}
-              </div>
-              {!sidebarCollapsed && (
-                <span style={{ fontSize: "11px", color: "var(--text-tertiary)" }}>
-                  {user.role === "HR" ? documents.length : documents.filter((d) => d.status === "active").length}
-                </span>
-              )}
-            </button>
-
-            {user.role === "HR" && (
-              <>
-                <button
-                  className={`nav-item-btn ${activeView === "admin" ? "active" : ""}`}
-                  onClick={() => setActiveView("admin")}
-                >
-                  <div className="nav-item-left">
-                    <span className="nav-icon">📥</span>
-                    {!sidebarCollapsed && <span>Employee Requests</span>}
-                  </div>
-                  {!sidebarCollapsed && pendingTicketsCount > 0 && (
-                    <span className="nav-badge" style={{ background: "#ea580c" }}>
-                      {pendingTicketsCount}
-                    </span>
-                  )}
-                </button>
-
-                <button
-                  className={`nav-item-btn ${activeView === "knowledge" ? "active" : ""}`}
-                  onClick={() => setActiveView("knowledge")}
-                >
-                  <div className="nav-item-left">
-                    <span className="nav-icon">💡</span>
-                    {!sidebarCollapsed && <span>Approved Knowledge</span>}
-                  </div>
-                  {!sidebarCollapsed && hrKnowledgeList.length > 0 && (
-                    <span style={{ fontSize: "11px", color: "var(--text-tertiary)" }}>
-                      {hrKnowledgeList.length}
-                    </span>
-                  )}
-                </button>
-              </>
-            )}
-          </nav>
-
-          {!sidebarCollapsed && (
-            <div className="sidebar-history-container">
-              <div className="history-group-title">Today</div>
-              {historyItems
-                .filter((h) => h.time === "Today")
-                .map((item) => (
-                  <button
-                    key={item.id}
-                    className="history-item-btn"
-                    onClick={() => handleAskQuestion(item.text)}
-                    title={item.text}
-                  >
-                    {item.text}
-                  </button>
-                ))}
-
-              <div className="history-group-title">Yesterday</div>
-              {historyItems
-                .filter((h) => h.time === "Yesterday")
-                .map((item) => (
-                  <button
-                    key={item.id}
-                    className="history-item-btn"
-                    onClick={() => handleAskQuestion(item.text)}
-                    title={item.text}
-                  >
-                    {item.text}
-                  </button>
-                ))}
-
-              <div className="history-group-title">7 Days</div>
-              {historyItems
-                .filter((h) => h.time === "7 days")
-                .map((item) => (
-                  <button
-                    key={item.id}
-                    className="history-item-btn"
-                    onClick={() => handleAskQuestion(item.text)}
-                    title={item.text}
-                  >
-                    {item.text}
-                  </button>
-                ))}
-            </div>
-          )}
-
-          <div className="sidebar-user-footer">
-            <div className="user-profile-pill">
-              <div className="user-avatar-circle">
-                {getUserDisplayName().charAt(0)}
-              </div>
-              {!sidebarCollapsed && (
-                <div className="user-details">
-                  <span className="user-name">{user.username}</span>
-                  <span className="user-role-label">
-                    {user.role === "HR" ? "HR Administrator" : "Employee Member"}
-                  </span>
-                </div>
-              )}
-            </div>
-
-            {!sidebarCollapsed && (
-              <button className="logout-icon-btn" onClick={handleLogout} title="Sign Out">
-                ⇥
-              </button>
-            )}
+          <div className="upload-row">
+            <label className={`upload-btn ${uploading ? "disabled" : ""}`}>
+              {uploading ? "Processing PDF..." : "➕ Upload New Policy PDF"}
+              <input
+                type="file"
+                accept=".pdf"
+                onChange={uploadFile}
+                disabled={uploading}
+                style={{ display: "none" }}
+              />
+            </label>
           </div>
-        </aside>
 
-        {/* ============================================================ */}
-        {/* MAIN WORK AREA                                               */}
-        {/* ============================================================ */}
-        <main className="cortex-main">
-          {/* Top Bar */}
-          <header className="cortex-top-bar">
-            <div className="model-pill-selector">
-              <span className="model-dot-icon">✦</span>
-              <span>HR Policy Chatbot</span>
-            </div>
+          {statusMessage && <div className="status-banner">{statusMessage}</div>}
 
-            <div className="top-bar-actions">
-              <span className={`role-badge-pill ${user.role === "HR" ? "hr" : "employee"}`}>
-                {user.role === "HR" ? "HR Admin" : "Employee"}
-              </span>
-
-              <button
-                className="top-action-btn theme-toggle-btn"
-                onClick={toggleTheme}
-                title="Toggle Dark/Light Mode"
-              >
-                {theme === "light" ? "🌙" : "☀️"}
-              </button>
-
-              <button className="top-action-btn" onClick={exportChat}>
-                <span>⬇</span> Export chat
-              </button>
-            </div>
-          </header>
-
-          {/* ------------------------------------------------------------ */}
-          {/* VIEW 1: CHAT ASSISTANT                                       */}
-          {/* ------------------------------------------------------------ */}
-          {activeView === "chat" && (
-            <div className="chat-scroll-area">
-              {messages.length === 0 ? (
-                /* Hero Empty State with 3D Glowing Sphere */
-                <div className="chat-hero-container">
-                  <div className="cortex-sphere-wrap">
-                    <div className="cortex-sphere"></div>
-                  </div>
-
-                  <h3 className="hero-greeting">Hello, {getUserDisplayName()}</h3>
-                  <h1 className="hero-headline">How can I assist you today?</h1>
-
-                  {/* Main Prompt Box */}
-                  <div className="prompt-box-container">
-                    <textarea
-                      className="prompt-textarea"
-                      placeholder="Ask me anything..."
-                      value={question}
-                      onChange={(e) => setQuestion(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter" && !e.shiftKey) {
-                          e.preventDefault();
-                          handleAskQuestion();
-                        }
-                      }}
-                    />
-
-                    <div className="prompt-box-footer">
-                      <div className="prompt-features-left">
-                        <span className="feature-pill-badge">
-                          <span>✨</span> Hybrid RAG
+          {documents.length === 0 ? (
+            <p className="empty-state">
+              No documents uploaded yet. Upload your first HR policy PDF above.
+            </p>
+          ) : (
+            <div className="doc-table-wrapper">
+              <table className="doc-table">
+                <thead>
+                  <tr>
+                    <th>Document Name</th>
+                    <th>Version</th>
+                    <th>Chunks</th>
+                    <th>Uploaded</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {documents.map((doc) => (
+                    <tr
+                      key={doc.document_id}
+                      className={doc.status === "inactive" ? "row-inactive" : ""}
+                    >
+                      <td className="doc-name" title={doc.document_name}>
+                        📄 {doc.document_name}
+                      </td>
+                      <td>v{doc.version}</td>
+                      <td>{doc.number_of_chunks}</td>
+                      <td>{new Date(doc.uploaded_at).toLocaleDateString()}</td>
+                      <td>
+                        <span className={`badge ${doc.status}`}>
+                          {doc.status}
                         </span>
-                        <span className="feature-pill-badge" style={{ background: "transparent" }}>
-                          <span>📚</span> Policy Documents
-                        </span>
-                      </div>
-
-                      <div className="prompt-actions-right">
-                        <button className="tool-icon-btn" title="AI Parameters">⚙️</button>
-                        <button className="tool-icon-btn" title="Web/Cloud Connected">🌐</button>
+                      </td>
+                      <td>
                         <button
-                          className="btn-send-message"
-                          onClick={() => handleAskQuestion()}
-                          disabled={loading || !question.trim()}
-                          title="Send message"
+                          className={`btn-action ${
+                            doc.status === "active"
+                              ? "btn-deactivate"
+                              : "btn-activate"
+                          }`}
+                          onClick={() => toggleDocumentStatus(doc)}
                         >
-                          ↑
+                          {doc.status === "active" ? "Deactivate" : "Activate"}
                         </button>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Suggestion Cards Grid */}
-                  <div className="hero-suggestions-grid">
-                    <div
-                      className="suggestion-card"
-                      onClick={() => handleAskQuestion("Can i bring my family to office?")}
-                    >
-                      <div className="suggestion-icon">👨‍👩‍👧</div>
-                      <div className="suggestion-title">Family & Guests</div>
-                      <div className="suggestion-desc">
-                        Check office visit guidelines and personalized approvals.
-                      </div>
-                    </div>
-
-                    <div
-                      className="suggestion-card"
-                      onClick={() => handleAskQuestion("What is the telecommuting and flexible work policy?")}
-                    >
-                      <div className="suggestion-icon">⏱</div>
-                      <div className="suggestion-title">Flexible Work</div>
-                      <div className="suggestion-desc">
-                        Review core hours, WFH eligibility, and consent requirements.
-                      </div>
-                    </div>
-
-                    <div
-                      className="suggestion-card"
-                      onClick={() => handleAskQuestion("How do I claim internet expense reimbursements?")}
-                    >
-                      <div className="suggestion-icon">💡</div>
-                      <div className="suggestion-title">Reimbursements</div>
-                      <div className="suggestion-desc">
-                        Find internet, gym subsidy, and expense claim limits.
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="hero-footer-note">
-                    Powered by Hybrid Semantic Retrieval & Grounded Policy Intelligence.{" "}
-                    <a href="#requests" onClick={() => setActiveView(user.role === "HR" ? "admin" : "requests")}>
-                      {user.role === "HR" ? "View Employee Requests" : "View your HR Tickets"}
-                    </a>
-                  </div>
-                </div>
-              ) : (
-                /* Active Conversation Stream */
-                <div className="conversation-wrap">
-                  {messages.map((msg, idx) => (
-                    <div key={idx} className={`message-card ${msg.sender}`}>
-                      <div className={`message-avatar ${msg.sender === "user" ? "user-av" : "bot-av"}`}>
-                        {msg.sender === "user" ? getUserDisplayName().charAt(0) : "✦"}
-                      </div>
-
-                      <div className="message-bubble">
-                        {msg.sender === "bot" && (
-                          <div className="answer-header-meta">
-                            <span className={`status-badge ${msg.status === "answered" ? "answered" : "insufficient"}`}>
-                              {msg.status === "answered" ? "✓ Grounded Policy Answer" : "⚠️ Policy Verification Needed"}
-                            </span>
-
-                            {msg.confidence !== undefined && (
-                              <span className="confidence-pill">
-                                {Math.round(msg.confidence * 100)}% Confidence
-                              </span>
-                            )}
-                          </div>
-                        )}
-
-                        <div className="answer-text-content">{msg.text || msg.answer}</div>
-
-                        {/* Citations */}
-                        {msg.sources && msg.sources.length > 0 && (
-                          <div className="answer-sources-container">
-                            <div className="sources-heading">Verified Sources & Evidence</div>
-                            <div className="source-chips-list">
-                              {msg.sources.map((src, sIdx) => (
-                                <span key={sIdx} className="source-chip">
-                                  {src.type === "policy"
-                                    ? `📄 ${src.document_name} (Page ${src.page})`
-                                    : `🔒 ${src.title || "HR Response"} • ${src.question || ""}`}
-                                </span>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-
-                        {/* Escalation to HR if Insufficient Context */}
-                        {msg.status === "insufficient_context" && (
-                          <div className="escalate-hr-box">
-                            <div className="escalate-title">Need Official Confirmation?</div>
-                            <div className="escalate-desc">
-                              This matter requires HR confirmation or an individual exception. Would you like to escalate this directly to the HR team?
-                            </div>
-                            <button
-                              className="btn-ask-hr-submit"
-                              onClick={() => handleAskHR(msg)}
-                              disabled={submittingTicket}
-                            >
-                              {submittingTicket ? "Submitting..." : "🚀 Ask HR (Create Support Ticket)"}
-                            </button>
-
-                            {ticketSuccessMsg && (
-                              <div className="ticket-alert-success">{ticketSuccessMsg}</div>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    </div>
+                      </td>
+                    </tr>
                   ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
 
-                  {loading && (
-                    <div className="message-card bot">
-                      <div className="message-avatar bot-av">✦</div>
-                      <div className="message-bubble" style={{ color: "var(--text-secondary)" }}>
-                        <span>Searching policy documents and generating grounded answer...</span>
-                      </div>
-                    </div>
-                  )}
+      {/* HR-ONLY: EMPLOYEE REQUEST QUEUE */}
+      {isHR && (
+        <section className="section hr-queue-section">
+          <div className="section-title-row">
+            <h2>
+              📥 Employee HR Requests Queue ({pendingCount} pending / {hrRequests.length} total)
+            </h2>
+          </div>
 
-                  <div ref={chatEndRef} />
-                </div>
-              )}
+          {hrRequests.length === 0 ? (
+            <p className="empty-state">
+              No employee requests in the queue right now.
+            </p>
+          ) : (
+            <div className="doc-table-wrapper">
+              <table className="doc-table">
+                <thead>
+                  <tr>
+                    <th>Ticket ID</th>
+                    <th>Employee</th>
+                    <th>Question</th>
+                    <th>Date</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {hrRequests.map((req) => (
+                    <tr key={req.request_id}>
+                      <td>
+                        <strong>{req.request_id}</strong>
+                      </td>
+                      <td>{req.employee_username}</td>
+                      <td className="doc-name" title={req.question}>
+                        {req.question}
+                      </td>
+                      <td>{new Date(req.created_at).toLocaleDateString()}</td>
+                      <td>
+                        <span className={`badge-status status-${req.status.toLowerCase().replace(" ", "-")}`}>
+                          {req.status}
+                        </span>
+                      </td>
+                      <td>
+                        <button
+                          className="btn-action btn-review"
+                          onClick={() => {
+                            setSelectedTicket(req);
+                            setHrAnswerText(req.hr_response || "");
+                            setHrStatusChoice(req.status === "Pending" ? "Resolved" : req.status);
+                          }}
+                        >
+                          {req.status === "Resolved" ? "View / Edit" : "Respond 💬"}
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           )}
 
-          {/* Conversation Input pinned at bottom if conversation is active */}
-          {activeView === "chat" && messages.length > 0 && (
-            <div className="conversation-input-bar">
-              <div className="prompt-box-container" style={{ margin: "0 auto" }}>
+          {/* HR RESPOND PANEL */}
+          {selectedTicket && (
+            <div className="ticket-modal-card">
+              <div className="modal-header">
+                <h3>✍️ Review & Respond to Ticket #{selectedTicket.request_id}</h3>
+                <button
+                  className="btn-close"
+                  onClick={() => setSelectedTicket(null)}
+                >
+                  ✕
+                </button>
+              </div>
+
+              <div className="ticket-detail-grid">
+                <div>
+                  <strong>Employee:</strong> {selectedTicket.employee_username}
+                </div>
+                <div>
+                  <strong>Status:</strong> {selectedTicket.status}
+                </div>
+                <div className="full-col">
+                  <strong>Employee Question:</strong>
+                  <p className="question-highlight">"{selectedTicket.question}"</p>
+                </div>
+                {selectedTicket.search_query && (
+                  <div className="full-col">
+                    <strong>Search Query:</strong> <em>"{selectedTicket.search_query}"</em>
+                  </div>
+                )}
+                {selectedTicket.retrieved_context && (
+                  <div className="full-col">
+                    <strong>RAG Retrieved Context:</strong>
+                    <pre className="context-snippet">{selectedTicket.retrieved_context}</pre>
+                  </div>
+                )}
+              </div>
+
+              <form onSubmit={submitHRResponse} className="hr-response-form">
+                <label>
+                  <strong>HR Response:</strong>
+                </label>
                 <textarea
-                  className="prompt-textarea"
-                  style={{ minHeight: "44px" }}
-                  placeholder="Ask a follow-up policy question..."
-                  value={question}
-                  onChange={(e) => setQuestion(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && !e.shiftKey) {
-                      e.preventDefault();
-                      handleAskQuestion();
-                    }
-                  }}
+                  rows="4"
+                  placeholder="Type the official HR response here..."
+                  value={hrAnswerText}
+                  onChange={(e) => setHrAnswerText(e.target.value)}
+                  required
                 />
 
-                <div className="prompt-box-footer">
-                  <div className="prompt-features-left">
-                    <span className="feature-pill-badge">✨ Hybrid RAG</span>
-                  </div>
+                <div className="knowledge-checkbox-row">
+                  <label className="checkbox-label">
+                    <input
+                      type="checkbox"
+                      checked={saveAsKnowledge}
+                      onChange={(e) => setSaveAsKnowledge(e.target.checked)}
+                    />
+                    <span>💾 <strong>Save as reusable HR Knowledge</strong> (Indexed for future automated employee Q&A)</span>
+                  </label>
+                </div>
 
-                  <div className="prompt-actions-right">
-                    <button
-                      className="btn-send-message"
-                      onClick={() => handleAskQuestion()}
-                      disabled={loading || !question.trim()}
+                {saveAsKnowledge && (
+                  <div className="knowledge-type-row">
+                    <label>Knowledge Category:</label>
+                    <select
+                      value={knowledgeTypeChoice}
+                      onChange={(e) => setKnowledgeTypeChoice(e.target.value)}
                     >
-                      ↑
-                    </button>
+                      <option value="general_policy">General Policy</option>
+                      <option value="general_hr_information">General HR Information</option>
+                      <option value="employee_specific">Employee Specific (Not Shared Globally)</option>
+                    </select>
                   </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* ------------------------------------------------------------ */}
-          {/* VIEW 2: MY HR REQUESTS / TICKETS                             */}
-          {/* ------------------------------------------------------------ */}
-          {activeView === "requests" && (
-            <div className="view-content-container">
-              <div className="view-header">
-                <h1 className="view-title">My HR Requests & Tickets</h1>
-                <p className="view-subtitle">
-                  Track questions escalated to the HR team and view official responses.
-                </p>
-              </div>
-
-              <div className="tickets-list">
-                {(user.role === "HR"
-                  ? hrRequests
-                  : hrRequests.filter((r) => r.employee_username === user.username)
-                ).length === 0 ? (
-                  <div style={{ padding: "40px 0", textAlign: "center", color: "var(--text-tertiary)" }}>
-                    No support tickets submitted yet.
-                  </div>
-                ) : (
-                  (user.role === "HR"
-                    ? hrRequests
-                    : hrRequests.filter((r) => r.employee_username === user.username)
-                  ).map((t) => (
-                    <div key={t.request_id} className="ticket-item-card">
-                      <div className="ticket-card-top">
-                        <span className="ticket-id-badge">{t.request_id}</span>
-                        <span
-                          className={`ticket-status-pill ${
-                            t.status === "Resolved" ? "resolved" : "pending"
-                          }`}
-                        >
-                          {t.status}
-                        </span>
-                      </div>
-
-                      <div className="ticket-question-text">Q: {t.question}</div>
-                      <div style={{ fontSize: "12px", color: "var(--text-tertiary)", marginBottom: "8px" }}>
-                        Submitted on: {new Date(t.created_at).toLocaleString()}
-                        {user.role === "HR" && ` • By: ${t.employee_username}`}
-                      </div>
-
-                      {t.hr_response && (
-                        <div className="hr-response-box">
-                          <div className="hr-response-header">Official HR Response</div>
-                          <div className="hr-response-body">{t.hr_response}</div>
-                          {t.resolved_at && (
-                            <div style={{ fontSize: "11px", color: "var(--text-tertiary)", marginTop: "6px" }}>
-                              Resolved on: {new Date(t.resolved_at).toLocaleString()}
-                            </div>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  ))
                 )}
-              </div>
+
+                <div className="form-actions">
+                  <div className="status-select-wrap">
+                    <label>Set Ticket Status:</label>
+                    <select
+                      value={hrStatusChoice}
+                      onChange={(e) => setHrStatusChoice(e.target.value)}
+                    >
+                      <option value="Resolved">Resolved (Complete)</option>
+                      <option value="In Progress">In Progress</option>
+                      <option value="Pending">Pending</option>
+                    </select>
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="btn-primary"
+                    disabled={respondingToTicket}
+                  >
+                    {respondingToTicket ? "Saving..." : "Submit Response ✅"}
+                  </button>
+                </div>
+              </form>
             </div>
           )}
+        </section>
+      )}
 
-          {/* ------------------------------------------------------------ */}
-          {/* VIEW 3: POLICIES LIBRARY                                     */}
-          {/* ------------------------------------------------------------ */}
-          {activeView === "policies" && (
-            <div className="view-content-container">
-              <div className="view-header">
-                <h1 className="view-title">Policy Documents Library</h1>
-                <p className="view-subtitle">
-                  Active company guidelines and handbook documents indexed for AI policy grounding.
-                </p>
-              </div>
+      {/* HR-ONLY: REUSABLE KNOWLEDGE BASE SECTION */}
+      {isHR && (
+        <section className="section hr-knowledge-section">
+          <div className="section-title-row">
+            <h2>
+              📖 Reusable HR Knowledge Base ({hrKnowledgeList.filter((k) => k.status === "approved").length} approved / {hrKnowledgeList.length} total)
+            </h2>
+          </div>
 
-              {/* Policy Upload Section (HR Only) */}
-              {user.role === "HR" && (
-                <div
-                  className="upload-dropzone"
-                  onClick={() => document.getElementById("pdf-file-input").click()}
-                  style={{ marginBottom: "20px" }}
-                >
-                  <input
-                    type="file"
-                    id="pdf-file-input"
-                    accept=".pdf"
-                    style={{ display: "none" }}
-                    onChange={uploadFile}
-                  />
-                  <div style={{ fontSize: "28px", marginBottom: "8px" }}>📤</div>
-                  <div style={{ fontWeight: 700, fontSize: "14px", color: "var(--text-primary)" }}>
-                    {uploading ? "Indexing Document..." : "Click or Drag & Drop PDF Policy Document"}
-                  </div>
-                  <div style={{ fontSize: "12px", color: "var(--text-tertiary)", marginTop: "4px" }}>
-                    PDF will be split into dense embeddings + BM25 keyword index automatically.
-                  </div>
-                </div>
-              )}
-
-              {statusMessage && (
-                <div style={{ padding: "12px", background: "var(--card-bg)", border: "1px solid var(--accent-purple)", borderRadius: "10px", marginBottom: "20px", fontSize: "13px", fontWeight: "600" }}>
-                  {statusMessage}
-                </div>
-              )}
-
-              {(() => {
-                const displayedDocuments = user.role === "HR"
-                  ? documents
-                  : documents.filter((d) => d.status === "active");
-
-                if (displayedDocuments.length === 0) {
-                  return (
-                    <div style={{ padding: "40px 0", textAlign: "center", color: "var(--text-tertiary)" }}>
-                      {user.role === "HR"
-                        ? "No policy documents registered yet."
-                        : "No active policy documents currently available."}
-                    </div>
-                  );
-                }
-
-                return (
-                  <table className="data-table">
-                    <thead>
-                      <tr>
-                        <th>Document Name</th>
-                        <th>Version</th>
-                        <th>Chunks</th>
-                        {user.role === "HR" && <th>Status</th>}
-                        <th>Uploaded</th>
-                        <th>Action</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {displayedDocuments.map((d) => (
-                        <tr key={d.document_id}>
-                          <td style={{ fontWeight: 600 }}>📄 {d.document_name}</td>
-                          <td>v{d.version}</td>
-                          <td>{d.number_of_chunks}</td>
-                          {user.role === "HR" && (
-                            <td>
-                              <span
-                                className="status-badge"
-                                style={{
-                                  background: d.status === "active" ? "var(--success-bg)" : "var(--card-bg)",
-                                  color: d.status === "active" ? "var(--success-text)" : "var(--text-tertiary)",
-                                }}
-                              >
-                                {d.status}
-                              </span>
-                            </td>
-                          )}
-                          <td style={{ color: "var(--text-tertiary)" }}>
-                            {new Date(d.uploaded_at).toLocaleDateString()}
-                          </td>
-                          <td>
-                            <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
-                              <button
-                                className="btn-download-doc"
-                                onClick={() => downloadDocument(d)}
-                                disabled={downloadingId === d.document_id}
-                                title={`Download ${d.document_name}`}
-                              >
-                                {downloadingId === d.document_id ? "⏳ Downloading..." : "⬇ Download PDF"}
-                              </button>
-
-                              {user.role === "HR" && (
-                                d.status === "active" ? (
-                                  <button
-                                    className="btn-toggle-deactivate"
-                                    onClick={() => toggleDocumentStatus(d)}
-                                  >
-                                    Deactivate ✕
-                                  </button>
-                                ) : (
-                                  <button
-                                    className="btn-toggle-activate"
-                                    onClick={() => toggleDocumentStatus(d)}
-                                  >
-                                    Activate ✓
-                                  </button>
-                                )
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                );
-              })()}
-            </div>
-          )}
-
-          {/* ------------------------------------------------------------ */}
-          {/* VIEW 4: EMPLOYEE REQUESTS QUEUE (HR ONLY)                    */}
-          {/* ------------------------------------------------------------ */}
-          {activeView === "admin" && user.role === "HR" && (
-            <div className="view-content-container">
-              <div className="view-header">
-                <h1 className="view-title">Employee Requests Queue</h1>
-                <p className="view-subtitle">
-                  Review incoming employee inquiries, investigate context, and submit official responses.
-                </p>
-              </div>
-
-              {/* Metrics Row (3 cards: Total, Pending, Resolved) */}
-              <div className="metrics-row">
-                <div className="metric-card">
-                  <div className="metric-num">{hrRequests.length}</div>
-                  <div className="metric-label">Total Tickets</div>
-                </div>
-                <div className="metric-card">
-                  <div className="metric-num" style={{ color: "#ea580c" }}>
-                    {pendingTicketsCount}
-                  </div>
-                  <div className="metric-label">Pending Queue</div>
-                </div>
-                <div className="metric-card">
-                  <div className="metric-num" style={{ color: "#10b981" }}>
-                    {hrRequests.filter((r) => r.status === "Resolved").length}
-                  </div>
-                  <div className="metric-label">Resolved Tickets</div>
-                </div>
-              </div>
-
-              {statusMessage && (
-                <div style={{ padding: "12px", background: "var(--card-bg)", border: "1px solid var(--accent-purple)", borderRadius: "10px", marginBottom: "20px", fontSize: "13px", fontWeight: "600" }}>
-                  {statusMessage}
-                </div>
-              )}
-
-              {/* Tickets Pending Review */}
-              <h2 style={{ fontSize: "18px", fontWeight: 700, marginBottom: "14px" }}>
-                Employee Requests
-              </h2>
-
-              <div className="tickets-list" style={{ marginBottom: "32px" }}>
-                {hrRequests.map((t) => (
-                  <div key={t.request_id} className="ticket-item-card">
-                    <div className="ticket-card-top">
-                      <div>
-                        <span className="ticket-id-badge">{t.request_id}</span>
-                        <span style={{ fontSize: "12px", color: "var(--text-tertiary)", marginLeft: "10px" }}>
-                          From: {t.employee_username}
+          {hrKnowledgeList.length === 0 ? (
+            <p className="empty-state">
+              No knowledge entries saved yet. When resolving employee HR requests, check "Save as reusable HR Knowledge" to index them.
+            </p>
+          ) : (
+            <div className="doc-table-wrapper">
+              <table className="doc-table">
+                <thead>
+                  <tr>
+                    <th>Knowledge ID</th>
+                    <th>Question</th>
+                    <th>Approved Answer</th>
+                    <th>Category</th>
+                    <th>Status</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {hrKnowledgeList.map((k) => (
+                    <tr
+                      key={k.knowledge_id}
+                      className={k.status !== "approved" ? "row-inactive" : ""}
+                    >
+                      <td>
+                        <strong>{k.knowledge_id}</strong>
+                      </td>
+                      <td className="doc-name" title={k.question}>
+                        ❓ {k.question}
+                      </td>
+                      <td className="doc-name" title={k.answer}>
+                        💬 {k.answer}
+                      </td>
+                      <td>
+                        <span className="knowledge-type-chip">{k.knowledge_type}</span>
+                      </td>
+                      <td>
+                        <span className={`badge-status status-${k.status.toLowerCase().replace("_", "-")}`}>
+                          {k.status}
                         </span>
-                      </div>
-                      <span className={`ticket-status-pill ${t.status === "Resolved" ? "resolved" : "pending"}`}>
-                        {t.status}
+                      </td>
+                      <td>
+                        <button
+                          className={`btn-action ${
+                            k.status === "approved"
+                              ? "btn-deactivate"
+                              : "btn-activate"
+                          }`}
+                          onClick={() => toggleKnowledgeStatus(k)}
+                        >
+                          {k.status === "approved" ? "Deactivate" : "Activate"}
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
+
+      {/* CHAT SECTION (AVAILABLE TO BOTH EMPLOYEE & HR) */}
+      <section className="section chat-section">
+        <h2>💬 Ask HR Policy Questions</h2>
+
+        <textarea
+          placeholder="Ask anything about company HR policies (e.g. leave eligibility, reimbursement limits, flexible work)..."
+          value={question}
+          onChange={(e) => setQuestion(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey) {
+              e.preventDefault();
+              askQuestion();
+            }
+          }}
+        />
+
+        <div className="button-group">
+          <button
+            className="btn-primary"
+            onClick={askQuestion}
+            disabled={loading}
+          >
+            {loading ? "Thinking..." : "Ask Question"}
+          </button>
+          <button className="btn-secondary" onClick={newChat}>
+            New Chat / Reset Memory
+          </button>
+        </div>
+
+        {responseObj && (
+          <div
+            className={`response-container ${
+              responseObj.status === "insufficient_context"
+                ? "insufficient-box"
+                : responseObj.status === "conflicting_policy"
+                ? "conflicting-box"
+                : responseObj.status === "answered"
+                ? "answered-box"
+                : responseObj.status === "service_unavailable"
+                ? "service-error-box"
+                : "loading-box"
+            }`}
+          >
+            <div className="response-header">
+              <div className="status-indicator">
+                {responseObj.status === "answered" && (
+                  <span className="badge-answered">
+                    ✅ Grounded Policy Answer
+                  </span>
+                )}
+                {responseObj.status === "insufficient_context" && (
+                  <span className="badge-insufficient">
+                    ⚠️ Insufficient Policy Context
+                  </span>
+                )}
+                {responseObj.status === "conflicting_policy" && (
+                  <span className="badge-conflicting">
+                    ⚠️ Conflicting Policy Information
+                  </span>
+                )}
+                {responseObj.status === "service_unavailable" && (
+                  <span className="badge-service-error">
+                    ⏳ Service Temporarily Unavailable
+                  </span>
+                )}
+                {responseObj.confidence_score !== undefined &&
+                  responseObj.confidence_score > 0 &&
+                  responseObj.status === "answered" && (
+                    <span className="confidence-tag">
+                      Confidence: {(responseObj.confidence_score * 100).toFixed(1)}%
+                    </span>
+                  )}
+              </div>
+
+              {responseObj.search_query && (
+                <div className="search-query-label">
+                  Search Query: <em>"{responseObj.search_query}"</em>
+                </div>
+              )}
+            </div>
+
+            <div className="response-body">
+              <p className="response-text">{responseObj.answer}</p>
+            </div>
+
+            {/* ASK HR BUTTON: Triggered ONLY on insufficient_context for Employees */}
+            {responseObj.status === "insufficient_context" && user?.role === "Employee" && (
+              <div className="ask-hr-action-box">
+                <p className="ask-hr-hint">
+                  Would you like to escalate this directly to the HR team?
+                </p>
+                <button
+                  className="btn-ask-hr"
+                  onClick={handleAskHR}
+                  disabled={submittingTicket || !!ticketSuccessMsg}
+                >
+                  {submittingTicket
+                    ? "Submitting to HR..."
+                    : "🙋‍♂️ Ask HR (Create Support Ticket)"}
+                </button>
+              </div>
+            )}
+
+            {ticketSuccessMsg && (
+              <div className="ticket-success-alert">{ticketSuccessMsg}</div>
+            )}
+
+            {/* SOURCES SECTION */}
+            {responseObj.sources && responseObj.sources.length > 0 && (
+              <div className="sources-section">
+                <h4>📚 Retrieved Citations:</h4>
+                <div className="source-tags">
+                  {responseObj.sources.map((s, idx) => (
+                    <span
+                      key={idx}
+                      className={`source-chip ${
+                        s.type === "hr_knowledge" ? "source-chip-knowledge" : "source-chip-policy"
+                      }`}
+                    >
+                      {s.type === "hr_knowledge" ? (
+                        <>👤 <strong>HR Approved Knowledge:</strong> {s.question || "Policy FAQ"}</>
+                      ) : (
+                        <>📄 <strong>{s.document_name}</strong> (v{s.version}) • Page {s.page}</>
+                      )}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* EMPLOYEE-ONLY: MY HR REQUESTS HISTORY */}
+      {user.role === "Employee" && (
+        <section className="section my-requests-section">
+          <h2>📋 My HR Requests ({hrRequests.length})</h2>
+
+          {hrRequests.length === 0 ? (
+            <p className="empty-state">
+              You haven't submitted any HR tickets yet. If the chatbot cannot find an answer, you can click "Ask HR" above.
+            </p>
+          ) : (
+            <div className="ticket-list">
+              {hrRequests.map((req) => (
+                <div key={req.request_id} className="ticket-card">
+                  <div className="ticket-card-header">
+                    <div>
+                      <span className="ticket-id">{req.request_id}</span>
+                      <span className="ticket-date">
+                        {new Date(req.created_at).toLocaleString()}
                       </span>
                     </div>
+                    <span className={`badge-status status-${req.status.toLowerCase().replace(" ", "-")}`}>
+                      {req.status}
+                    </span>
+                  </div>
 
-                    <div className="ticket-question-text">{t.question}</div>
+                  <div className="ticket-card-body">
+                    <p className="ticket-question">
+                      <strong>Q:</strong> {req.question}
+                    </p>
 
-                    {t.hr_response ? (
-                      <div className="hr-response-box">
-                        <div className="hr-response-header">Your Submitted Response</div>
-                        <div className="hr-response-body">{t.hr_response}</div>
+                    {req.status === "Resolved" && req.hr_response ? (
+                      <div className="hr-answer-box">
+                        <strong>💬 HR Response:</strong>
+                        <p>{req.hr_response}</p>
+                        {req.resolved_at && (
+                          <span className="resolved-time">
+                            Resolved on: {new Date(req.resolved_at).toLocaleString()}
+                          </span>
+                        )}
                       </div>
+                    ) : req.status === "In Progress" ? (
+                      <p className="status-progress-note">
+                        ⏳ HR is actively reviewing your request.
+                      </p>
                     ) : (
-                      <button
-                        className="top-action-btn"
-                        style={{ background: "var(--accent-purple)", color: "white", marginTop: "10px" }}
-                        onClick={() => {
-                          setSelectedTicket(t);
-                          setHrAnswerText("");
-                        }}
-                      >
-                        ✍️ Respond to Ticket
-                      </button>
+                      <p className="status-pending-note">
+                        🕒 Your request is queued for HR review.
+                      </p>
                     )}
                   </div>
-                ))}
-              </div>
+                </div>
+              ))}
             </div>
           )}
-
-          {/* ------------------------------------------------------------ */}
-          {/* VIEW 5: APPROVED KNOWLEDGE BASE (HR ONLY)                    */}
-          {/* ------------------------------------------------------------ */}
-          {activeView === "knowledge" && user.role === "HR" && (
-            <div className="view-content-container">
-              <div className="view-header">
-                <h1 className="view-title">Approved Knowledge Base</h1>
-                <p className="view-subtitle">
-                  Review and manage reusable official HR answers and policy guidance.
-                </p>
-              </div>
-
-              {statusMessage && (
-                <div style={{ padding: "12px", background: "var(--card-bg)", border: "1px solid var(--accent-purple)", borderRadius: "10px", marginBottom: "20px", fontSize: "13px", fontWeight: "600" }}>
-                  {statusMessage}
-                </div>
-              )}
-
-              {hrKnowledgeList.length === 0 ? (
-                <div style={{ padding: "40px 0", textAlign: "center", color: "var(--text-tertiary)", border: "1px solid var(--card-border)", borderRadius: "12px" }}>
-                  No knowledge base entries recorded yet.
-                </div>
-              ) : (
-                <table className="data-table" style={{ marginBottom: "32px" }}>
-                  <thead>
-                    <tr>
-                      <th>Question</th>
-                      <th>Scope / Type</th>
-                      <th>Status</th>
-                      <th>Created By</th>
-                      <th>Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {hrKnowledgeList.map((item) => (
-                      <tr key={item.knowledge_id}>
-                        <td style={{ fontWeight: 600, maxWidth: "340px" }} title={item.answer}>
-                          {item.question}
-                        </td>
-                        <td>
-                          <span
-                            className="status-badge"
-                            style={{
-                              background: item.knowledge_type === "employee_specific" ? "rgba(234, 88, 12, 0.12)" : "rgba(99, 102, 241, 0.12)",
-                              color: item.knowledge_type === "employee_specific" ? "#ea580c" : "var(--accent-purple)",
-                            }}
-                          >
-                            {item.knowledge_type === "employee_specific"
-                              ? "Employee Specific"
-                              : item.knowledge_type === "general_hr_information"
-                              ? "Company FAQ"
-                              : "General Policy"}
-                          </span>
-                        </td>
-                        <td>
-                          <span
-                            className="status-badge"
-                            style={{
-                              background: item.status === "approved" ? "var(--success-bg)" : "rgba(239, 68, 68, 0.12)",
-                              color: item.status === "approved" ? "var(--success-text)" : "#dc2626",
-                            }}
-                          >
-                            {item.status}
-                          </span>
-                        </td>
-                        <td style={{ color: "var(--text-tertiary)" }}>
-                          {item.created_by_username || "HR"}
-                        </td>
-                        <td>
-                          {item.status === "approved" ? (
-                            <button
-                              className="btn-toggle-deactivate"
-                              onClick={() => toggleKnowledgeStatus(item)}
-                            >
-                              Deactivate ✕
-                            </button>
-                          ) : (
-                            <button
-                              className="btn-toggle-activate"
-                              onClick={() => toggleKnowledgeStatus(item)}
-                            >
-                              Activate ✓
-                            </button>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </div>
-          )}
-
-          {/* ============================================================ */}
-          {/* HR RESPONSE MODAL                                            */}
-          {/* ============================================================ */}
-          {selectedTicket && (
-            <div className="modal-overlay">
-              <div className="modal-card">
-                <h3 style={{ fontSize: "18px", fontWeight: 800, marginBottom: "8px" }}>
-                  Respond to Ticket #{selectedTicket.request_id}
-                </h3>
-                <p style={{ fontSize: "13px", color: "var(--text-secondary)", marginBottom: "16px" }}>
-                  Employee: <strong>{selectedTicket.employee_username}</strong>
-                </p>
-
-                <div style={{ padding: "12px", background: "var(--card-bg)", borderRadius: "10px", marginBottom: "16px", fontStyle: "italic", fontSize: "13.5px" }}>
-                  "{selectedTicket.question}"
-                </div>
-
-                <form onSubmit={submitHRResponse}>
-                  <div style={{ marginBottom: "14px" }}>
-                    <label style={{ display: "block", fontSize: "12px", fontWeight: 700, marginBottom: "6px" }}>
-                      HR Official Response
-                    </label>
-                    <textarea
-                      style={{
-                        width: "100%",
-                        minHeight: "80px",
-                        background: "var(--input-bg)",
-                        border: "1px solid var(--input-border)",
-                        borderRadius: "10px",
-                        padding: "10px",
-                        fontSize: "13.5px",
-                        color: "var(--text-primary)",
-                        boxSizing: "border-box",
-                        fontFamily: "inherit",
-                      }}
-                      placeholder="Type the official answer..."
-                      value={hrAnswerText}
-                      onChange={(e) => setHrAnswerText(e.target.value)}
-                      required
-                    />
-                  </div>
-
-                  <div style={{ marginBottom: "14px" }}>
-                    <label style={{ display: "flex", alignItems: "center", gap: "8px", fontSize: "13px", cursor: "pointer" }}>
-                      <input
-                        type="checkbox"
-                        checked={saveAsKnowledge}
-                        onChange={(e) => setSaveAsKnowledge(e.target.checked)}
-                      />
-                      <span>💾 Save as reusable HR Knowledge</span>
-                    </label>
-                  </div>
-
-                  {saveAsKnowledge && (
-                    <div style={{ marginBottom: "16px" }}>
-                      <label style={{ display: "block", fontSize: "12px", fontWeight: 700, marginBottom: "6px" }}>
-                        Knowledge Category
-                      </label>
-                      <select
-                        style={{
-                          width: "100%",
-                          height: "38px",
-                          background: "var(--input-bg)",
-                          border: "1px solid var(--input-border)",
-                          borderRadius: "10px",
-                          padding: "0 10px",
-                          color: "var(--text-primary)",
-                        }}
-                        value={knowledgeTypeChoice}
-                        onChange={(e) => setKnowledgeTypeChoice(e.target.value)}
-                      >
-                        <option value="general_policy">General Policy (Shared Globally with All Employees)</option>
-                        <option value="general_hr_information">General HR Information (Company FAQ)</option>
-                        <option value="employee_specific">Employee Specific (Personalized to this employee only)</option>
-                      </select>
-                    </div>
-                  )}
-
-                  <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px" }}>
-                    <button
-                      type="button"
-                      className="top-action-btn"
-                      onClick={() => setSelectedTicket(null)}
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="submit"
-                      className="btn-auth-submit"
-                      style={{ width: "auto", padding: "0 20px", marginTop: 0 }}
-                      disabled={respondingToTicket}
-                    >
-                      {respondingToTicket ? "Submitting..." : "Submit Response ✅"}
-                    </button>
-                  </div>
-                </form>
-              </div>
-            </div>
-          )}
-        </main>
-      </div>
+        </section>
+      )}
     </div>
   );
 }

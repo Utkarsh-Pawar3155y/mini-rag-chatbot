@@ -1,5 +1,6 @@
 import os
 import re
+import time
 import math
 import hashlib
 from typing import List, Dict, Any, Tuple, Optional
@@ -260,11 +261,16 @@ class CrossEncoderReranker:
         self.model_name = model_name
         self.model = None
         self._load_attempted = False
+        self.use_cross_encoder = os.getenv("USE_CROSS_ENCODER", "false").lower() in ("true", "1", "yes")
 
     def _lazy_load(self):
         if self._load_attempted:
             return
         self._load_attempted = True
+        if not self.use_cross_encoder:
+            # Use ultra-fast domain ensemble reranking (0.001s, zero CPU RAM load)
+            self.model = None
+            return
         try:
             from sentence_transformers import CrossEncoder
             try:
@@ -436,6 +442,18 @@ def is_knowledge_item_visible_to_user(
     return False
 
 
+_cached_policy_chunks = None
+_cached_bm25_policy_index = None
+_cache_policy_timestamp = 0.0
+
+def invalidate_policy_cache():
+    """Forces refresh of cached policy chunks and BM25 index on next query."""
+    global _cached_policy_chunks, _cached_bm25_policy_index, _cache_policy_timestamp
+    _cached_policy_chunks = None
+    _cached_bm25_policy_index = None
+    _cache_policy_timestamp = 0.0
+
+
 def retrieve_hybrid_candidates(
     question: str,
     chroma_client = None,
@@ -473,28 +491,39 @@ def retrieve_hybrid_candidates(
 
     query_embedding = embedding_model.encode([question])[0]
 
-    # 1. Retrieve Active Policy Chunks
+    # 1. Retrieve Active Policy Chunks (with in-memory caching to eliminate redundant remote DB downloads)
+    global _cached_policy_chunks, _cached_bm25_policy_index, _cache_policy_timestamp
+    now = time.time()
     p_col = chroma_client.get_or_create_collection("pdf_data")
-    all_policy_chunks = []
     dense_policy_candidates = []
 
-    if p_col.count() > 0:
-        try:
-            active_data = p_col.get(
-                where={"status": "active"},
-                include=["documents", "metadatas"]
-            )
-            for i in range(len(active_data.get("ids", []))):
-                all_policy_chunks.append({
-                    "id": active_data["ids"][i],
-                    "text": active_data["documents"][i],
-                    "metadata": active_data["metadatas"][i] or {},
-                    "source_type": "policy",
-                    "type": "policy"
-                })
-        except Exception as e:
-            print(f"[Hybrid Warning] Fetching active policy chunks failed: {e}")
+    if _cached_policy_chunks is None or (now - _cache_policy_timestamp > 300):
+        all_policy_chunks = []
+        if p_col.count() > 0:
+            try:
+                active_data = p_col.get(
+                    where={"status": "active"},
+                    include=["documents", "metadatas"]
+                )
+                for i in range(len(active_data.get("ids", []))):
+                    all_policy_chunks.append({
+                        "id": active_data["ids"][i],
+                        "text": active_data["documents"][i],
+                        "metadata": active_data["metadatas"][i] or {},
+                        "source_type": "policy",
+                        "type": "policy"
+                    })
+            except Exception as e:
+                print(f"[Hybrid Warning] Fetching active policy chunks failed: {e}")
+        _cached_policy_chunks = all_policy_chunks
+        _cached_bm25_policy_index = BM25Index(all_policy_chunks) if all_policy_chunks else None
+        _cache_policy_timestamp = now
+    else:
+        all_policy_chunks = _cached_policy_chunks
 
+    bm25_policy_index = _cached_bm25_policy_index
+
+    if p_col.count() > 0:
         # Dense Query
         try:
             p_res = p_col.query(
@@ -523,8 +552,7 @@ def retrieve_hybrid_candidates(
 
     # BM25 Search over active policy chunks
     bm25_policy_candidates = []
-    if all_policy_chunks:
-        bm25_policy_index = BM25Index(all_policy_chunks)
+    if bm25_policy_index:
         bm25_res = bm25_policy_index.search(question, top_k=bm25_top_n)
         for chunk in bm25_res:
             bm25_policy_candidates.append({

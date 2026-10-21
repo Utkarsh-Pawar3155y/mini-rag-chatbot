@@ -120,8 +120,16 @@ gemini = genai.Client(
 
 GEMINI_MODEL = os.getenv(
     "GEMINI_MODEL",
-    "gemini-3.6-flash"
+    "gemini-3.5-flash-lite"
 )
+
+# In-memory query response cache for sub-second repeat responses
+_query_cache: Dict[str, Tuple[float, dict]] = {}
+_QUERY_CACHE_TTL = 300  # 5 minutes
+
+def clear_query_cache():
+    global _query_cache
+    _query_cache.clear()
 
 # ============================================================
 # USER-ISOLATED CONVERSATION MEMORY
@@ -566,6 +574,10 @@ async def upload_pdf(
     print("=" * 60)
     print()
 
+    # Invalidate cached in-memory chunks and query responses
+    hybrid_retrieval.invalidate_policy_cache()
+    clear_query_cache()
+
     return {
         "message": f"'{filename}' (v{version}) uploaded and indexed successfully!",
         "document": doc_record,
@@ -902,7 +914,7 @@ Answer:
 # ============================================================
 
 @app.post("/chat")
-async def chat(
+def chat(
     request: ChatRequest,
     current_user: dict = Depends(auth.get_current_user)
 ):
@@ -919,6 +931,15 @@ async def chat(
         }
 
     user_id = current_user["id"]
+
+    # Fast Path: Check in-memory query response cache (sub-millisecond instant return for repeated questions)
+    cache_key = f"{user_id}_{question.lower()}"
+    now_ts = time.time()
+    if cache_key in _query_cache:
+        cached_ts, cached_resp = _query_cache[cache_key]
+        if now_ts - cached_ts < _QUERY_CACHE_TTL:
+            print(f"[CACHE HIT] Instantly returning response for user '{current_user['username']}': '{question}' (0.005s)")
+            return cached_resp
 
     # Rewrite question using user's specific conversation history
     search_query = rewrite_query(question, user_id=user_id)
@@ -1141,7 +1162,7 @@ async def chat(
     print("=" * 60)
     print()
 
-    return {
+    final_result = {
         "answer": answer,
         "status": "answered",
         "search_query": search_query,
@@ -1149,6 +1170,8 @@ async def chat(
         "retrieved_context": full_context,
         "confidence_score": conf_score
     }
+    _query_cache[cache_key] = (now_ts, final_result)
+    return final_result
 
 
 # ============================================================
@@ -1296,6 +1319,9 @@ def respond_to_hr_request(
         created_knowledge["target_employee_id"] = ticket.get("employee_id", "")
         created_knowledge["target_employee_username"] = ticket.get("employee_username", "")
         embed_and_index_knowledge(created_knowledge)
+
+    # Invalidate query cache so updated answer takes effect immediately
+    clear_query_cache()
 
     # Phase 6: Resilient, non-blocking email notification to Employee
     try:

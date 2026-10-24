@@ -1,6 +1,7 @@
 import os
 import re
 import shutil
+import threading
 import time
 import uuid
 from datetime import datetime, timezone
@@ -132,6 +133,14 @@ def clear_query_cache():
     global _query_cache, _global_policy_cache
     _query_cache.clear()
     _global_policy_cache.clear()
+
+# Startup Background Pre-warming (Warms up SentenceTransformer, Policy Chunks, BM25 Index, and Knowledge Cache)
+threading.Thread(
+    target=hybrid_retrieval.prewarm_retrieval_caches,
+    args=(client, embedding_model),
+    daemon=True,
+    name="CachePrewarmer"
+).start()
 
 # ============================================================
 # USER-ISOLATED CONVERSATION MEMORY
@@ -366,6 +375,9 @@ def deactivate_document(
 
     updated = document_registry.set_document_status(document_id, "inactive")
     sync_chroma_document_status(document_id, "inactive")
+    hybrid_retrieval.invalidate_policy_cache()
+    hybrid_retrieval.invalidate_knowledge_cache()
+    clear_query_cache()
 
     # Cascade to linked HR-approved knowledge items
     affected_know_ids = hr_knowledge.mark_knowledge_pending_review_by_doc_id(document_id)
@@ -391,6 +403,8 @@ def activate_document(
 
     updated = document_registry.set_document_status(document_id, "active")
     sync_chroma_document_status(document_id, "active")
+    hybrid_retrieval.invalidate_policy_cache()
+    clear_query_cache()
 
     return {
         "message": f"Document '{doc['document_name']}' (ID: {document_id}) activated.",
@@ -944,6 +958,7 @@ def chat(
     current_user: dict = Depends(auth.get_current_user)
 ):
     """Processes policy questions searching both active documents and approved HR knowledge."""
+    t_chat_start = time.time()
     question = request.question.strip()
     if not question:
         return {
@@ -977,13 +992,19 @@ def chat(
             return cached_resp
 
     # Rewrite question using user's specific conversation history
+    t_rw_0 = time.time()
     search_query = rewrite_query(question, user_id=user_id)
+    t_rewrite = time.time() - t_rw_0
+
+    t_emb_0 = time.time()
     query_embedding = embedding_model.encode(search_query)
+    t_embed = time.time() - t_emb_0
 
     policy_candidates = []
     knowledge_candidates = []
     all_candidates = []
 
+    t_ret_0 = time.time()
     if RAG_RETRIEVAL_MODE == "hybrid":
         # Phase 7B+: Advanced Hybrid Retrieval (Dense + BM25 + RRF + Reranker + Evidence Gate)
         hybrid_res = hybrid_retrieval.retrieve_hybrid_candidates(
@@ -1100,6 +1121,8 @@ def chat(
         print(f"Policy Candidates: {len(policy_candidates)} | HR Knowledge Candidates: {len(knowledge_candidates)}")
         print("=" * 60)
 
+    t_retrieval = time.time() - t_ret_0
+
     # CASE A: Insufficient context before LLM generation
     if not all_candidates:
         insufficient_msg = "I couldn't find a policy or HR-approved information in the available documents confirming this. Please contact HR for confirmation."
@@ -1140,7 +1163,11 @@ def chat(
     full_context = "\n\n====================\n\n".join(context_sections)
 
     # Call Gemini
+    t_llm_0 = time.time()
     answer, success = generate_answer(question, search_query, full_context, user_id=user_id)
+    t_llm = time.time() - t_llm_0
+    t_total = time.time() - t_chat_start
+    print(f"[PERF] Total: {t_total:.2f}s | Rewrite: {t_rewrite:.2f}s | Embed: {t_embed:.2f}s | Retrieval: {t_retrieval:.2f}s | LLM: {t_llm:.2f}s")
 
     # CASE B: Service Unavailable (API failure / quota)
     if not success:
@@ -1448,6 +1475,8 @@ def create_hr_knowledge_entry(
 
     if item["status"] == "approved":
         embed_and_index_knowledge(item)
+    hybrid_retrieval.invalidate_knowledge_cache()
+    clear_query_cache()
 
     return {
         "message": f"HR knowledge '{item['knowledge_id']}' created successfully.",
@@ -1493,6 +1522,8 @@ def deactivate_hr_knowledge(
 
     updated = hr_knowledge.set_knowledge_status(knowledge_id, "inactive")
     sync_chroma_knowledge_status(knowledge_id, "inactive")
+    hybrid_retrieval.invalidate_knowledge_cache()
+    clear_query_cache()
 
     return {
         "message": f"HR knowledge item '{knowledge_id}' deactivated.",
@@ -1512,6 +1543,8 @@ def activate_hr_knowledge(
 
     updated = hr_knowledge.set_knowledge_status(knowledge_id, "approved")
     sync_chroma_knowledge_status(knowledge_id, "approved")
+    hybrid_retrieval.invalidate_knowledge_cache()
+    clear_query_cache()
 
     return {
         "message": f"HR knowledge item '{knowledge_id}' activated.",

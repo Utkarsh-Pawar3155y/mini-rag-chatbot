@@ -429,6 +429,9 @@ def is_knowledge_item_visible_to_user(
                 if req:
                     target_uid = req.get("employee_id") or ""
                     target_uname = req.get("employee_username") or ""
+                    # Cache in-place so subsequent queries in this session never query PostgreSQL again
+                    meta["target_employee_id"] = target_uid
+                    meta["target_employee_username"] = target_uname
             except Exception:
                 pass
 
@@ -445,6 +448,15 @@ def is_knowledge_item_visible_to_user(
 _cached_policy_chunks = None
 _cached_bm25_policy_index = None
 _cache_policy_timestamp = 0.0
+
+_cached_knowledge_data = None
+_cache_knowledge_timestamp = 0.0
+
+def invalidate_knowledge_cache():
+    """Forces refresh of cached HR knowledge chunks on next query."""
+    global _cached_knowledge_data, _cache_knowledge_timestamp
+    _cached_knowledge_data = None
+    _cache_knowledge_timestamp = 0.0
 
 def invalidate_policy_cache():
     """Forces refresh of cached policy chunks and BM25 index on next query."""
@@ -573,29 +585,38 @@ def retrieve_hybrid_candidates(
     bm25_policy_deduped = deduplicate_chunks(bm25_policy_candidates)
     fused_policy = reciprocal_rank_fusion(dense_policy_deduped, bm25_policy_deduped)
 
-    # 2. Retrieve Approved HR Knowledge Chunks
+    # 2. Retrieve Approved HR Knowledge Chunks (with in-memory caching to eliminate redundant remote DB downloads)
     k_col = chroma_client.get_or_create_collection("approved_hr_knowledge")
     all_knowledge_chunks = []
     dense_knowledge_candidates = []
 
-    if k_col.count() > 0:
-        try:
-            k_active_data = k_col.get(
-                where={"status": "approved"},
-                include=["documents", "metadatas"]
-            )
-            for i in range(len(k_active_data.get("ids", []))):
-                meta = k_active_data["metadatas"][i] or {}
-                if is_knowledge_item_visible_to_user(meta, user_id=user_id, username=username):
-                    all_knowledge_chunks.append({
-                        "id": k_active_data["ids"][i],
-                        "text": k_active_data["documents"][i],
-                        "metadata": meta,
-                        "source_type": "hr_knowledge",
-                        "type": "hr_knowledge"
-                    })
-        except Exception as e:
-            print(f"[Hybrid Warning] Fetching active HR knowledge failed: {e}")
+    global _cached_knowledge_data, _cache_knowledge_timestamp
+    if _cached_knowledge_data is None or (now - _cache_knowledge_timestamp > 300):
+        if k_col.count() > 0:
+            try:
+                _cached_knowledge_data = k_col.get(
+                    where={"status": "approved"},
+                    include=["documents", "metadatas"]
+                )
+                _cache_knowledge_timestamp = now
+            except Exception as e:
+                print(f"[Hybrid Warning] Fetching active HR knowledge failed: {e}")
+                _cached_knowledge_data = {"ids": [], "documents": [], "metadatas": []}
+        else:
+            _cached_knowledge_data = {"ids": [], "documents": [], "metadatas": []}
+            _cache_knowledge_timestamp = now
+
+    k_active_data = _cached_knowledge_data or {"ids": [], "documents": [], "metadatas": []}
+    for i in range(len(k_active_data.get("ids", []))):
+        meta = k_active_data["metadatas"][i] or {}
+        if is_knowledge_item_visible_to_user(meta, user_id=user_id, username=username):
+            all_knowledge_chunks.append({
+                "id": k_active_data["ids"][i],
+                "text": k_active_data["documents"][i],
+                "metadata": meta,
+                "source_type": "hr_knowledge",
+                "type": "hr_knowledge"
+            })
 
         # Dense Query
         try:

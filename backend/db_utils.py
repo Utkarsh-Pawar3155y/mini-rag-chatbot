@@ -21,9 +21,10 @@ def get_pg_pool():
         connect_kwargs = {}
         if "sslmode" not in DATABASE_URL and "localhost" not in DATABASE_URL and "127.0.0.1" not in DATABASE_URL and ".railway.internal" not in DATABASE_URL:
             connect_kwargs["sslmode"] = "require"
+        max_conn = int(os.getenv('PG_MAX_CONNECTIONS', '50'))
         _pg_pool = psycopg2.pool.ThreadedConnectionPool(
-            minconn=1,
-            maxconn=10,
+            minconn=2,
+            maxconn=max_conn,
             dsn=DATABASE_URL,
             **connect_kwargs
         )

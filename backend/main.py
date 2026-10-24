@@ -125,11 +125,13 @@ GEMINI_MODEL = os.getenv(
 
 # In-memory query response cache for sub-second repeat responses
 _query_cache: Dict[str, Tuple[float, dict]] = {}
+_global_policy_cache: Dict[str, Tuple[float, dict]] = {}
 _QUERY_CACHE_TTL = 300  # 5 minutes
 
 def clear_query_cache():
-    global _query_cache
+    global _query_cache, _global_policy_cache
     _query_cache.clear()
+    _global_policy_cache.clear()
 
 # ============================================================
 # USER-ISOLATED CONVERSATION MEMORY
@@ -593,9 +595,33 @@ async def upload_pdf(
 # QUERY REWRITING (USER ISOLATED)
 # ============================================================
 
+FOLLOWUP_TRIGGERS = {
+    "it", "this", "that", "they", "them", "these", "those",
+    "he", "she", "him", "her", "his", "their", "its",
+    "what about", "how about", "and what", "also", "what if",
+    "the same", "above", "previous", "again", "instead"
+}
+
+def is_followup_question(question: str) -> bool:
+    """Checks if question relies on previous context (pronouns/ellipses)."""
+    q_lower = question.lower().strip()
+    words = set(re.findall(r"\b[a-z']+\b", q_lower))
+    if len(words) <= 3:
+        return True
+    for trigger in FOLLOWUP_TRIGGERS:
+        if " " in trigger and trigger in q_lower:
+            return True
+        elif trigger in words:
+            return True
+    return False
+
 def rewrite_query(question: str, user_id: str) -> str:
     user_history = get_user_history(user_id)
     if not user_history:
+        return question
+
+    # Fast path: If the question is complete and standalone, skip the slow LLM call!
+    if not is_followup_question(question):
         return question
 
     history_text = ""
@@ -889,22 +915,21 @@ Answer:
             err_str = str(e)
             print(f"Gemini answer error (attempt {attempt + 1}/3):", e)
 
-            # On 429 quota exhaustion: parse the suggested retry delay and wait
+            # On 429 quota exhaustion: use fast backoff (2s, 4s) instead of freezing the worker for 65s
             if "429" in err_str or "RESOURCE_EXHAUSTED" in err_str or "Quota exceeded" in err_str:
-                retry_delay = 65  # safe default
-                # Try to parse retryDelay from error message (e.g. 'retryDelay': '53s')
-                delay_match = re.search(r"retryDelay['\"]:\s*['\"](\d+)s", err_str)
+                retry_delay = 2 * (attempt + 1)
+                delay_match = re.search(r"retryDelay['\"]:?\s*['\"]?(\d+)s", err_str)
                 if delay_match:
-                    retry_delay = int(delay_match.group(1)) + 2  # add small buffer
+                    retry_delay = min(int(delay_match.group(1)), 4)
                 if attempt < 2:
-                    print(f"Rate limit hit — waiting {retry_delay}s before retry {attempt + 2}/3...")
+                    print(f"Rate limit hit -- waiting {retry_delay}s before retry {attempt + 2}/3...")
                     time.sleep(retry_delay)
                     continue
                 else:
                     return "The AI service is temporarily at capacity. Please try again shortly.", False
 
             if attempt < 2:
-                time.sleep(2)
+                time.sleep(1)
 
     return "The AI service is temporarily unavailable. Please try again.", False
 
@@ -933,12 +958,22 @@ def chat(
     user_id = current_user["id"]
 
     # Fast Path: Check in-memory query response cache (sub-millisecond instant return for repeated questions)
-    cache_key = f"{user_id}_{question.lower()}"
+    q_norm = question.strip().lower()
+    user_cache_key = f"{user_id}_{q_norm}"
     now_ts = time.time()
-    if cache_key in _query_cache:
-        cached_ts, cached_resp = _query_cache[cache_key]
+
+    # 1. Check user-specific cache (for personal/ticket responses)
+    if user_cache_key in _query_cache:
+        cached_ts, cached_resp = _query_cache[user_cache_key]
         if now_ts - cached_ts < _QUERY_CACHE_TTL:
-            print(f"[CACHE HIT] Instantly returning response for user '{current_user['username']}': '{question}' (0.005s)")
+            print(f"[CACHE HIT (User)] Instantly returning response for '{current_user['username']}': '{question}' (0.005s)")
+            return cached_resp
+
+    # 2. Check global company policy cache (shared across all employees for general policies)
+    if q_norm in _global_policy_cache:
+        cached_ts, cached_resp = _global_policy_cache[q_norm]
+        if now_ts - cached_ts < _QUERY_CACHE_TTL:
+            print(f"[CACHE HIT (Global Policy)] Instantly returning response for '{current_user['username']}': '{question}' (0.005s)")
             return cached_resp
 
     # Rewrite question using user's specific conversation history
@@ -1170,7 +1205,10 @@ def chat(
         "retrieved_context": full_context,
         "confidence_score": conf_score
     }
-    _query_cache[cache_key] = (now_ts, final_result)
+    _query_cache[user_cache_key] = (now_ts, final_result)
+    is_personal_ans = any(s.get("title") == "HR Response (Your Account)" for s in supporting_sources)
+    if not is_personal_ans:
+        _global_policy_cache[q_norm] = (now_ts, final_result)
     return final_result
 
 
@@ -1322,6 +1360,7 @@ def respond_to_hr_request(
 
     # Invalidate query cache so updated answer takes effect immediately
     clear_query_cache()
+    hybrid_retrieval.invalidate_knowledge_cache()
 
     # Phase 6: Resilient, non-blocking email notification to Employee
     try:

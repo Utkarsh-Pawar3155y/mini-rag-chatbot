@@ -1,4 +1,20 @@
 import os
+os.environ["OMP_NUM_THREADS"] = "1"
+os.environ["MKL_NUM_THREADS"] = "1"
+os.environ["OPENBLAS_NUM_THREADS"] = "1"
+os.environ["VECLIB_MAXIMUM_THREADS"] = "1"
+os.environ["NUMEXPR_NUM_THREADS"] = "1"
+os.environ["TORCH_NUM_THREADS"] = "1"
+
+try:
+    import torch
+    torch.set_num_threads(1)
+    try:
+        torch.set_num_interop_threads(1)
+    except Exception:
+        pass
+except Exception:
+    pass
 import re
 import time
 import math
@@ -554,7 +570,14 @@ def retrieve_hybrid_candidates(
     user_id = user_id or kwargs.get("user_id")
     username = username or kwargs.get("username")
 
-    query_embedding = embedding_model.encode([question])[0]
+    query_embedding = kwargs.get("query_embedding")
+    if query_embedding is None:
+        try:
+            import torch
+            with torch.inference_mode():
+                query_embedding = embedding_model.encode([question], show_progress_bar=False)[0]
+        except Exception:
+            query_embedding = embedding_model.encode([question])[0]
 
     # 1. Active Policy Chunks (permanent in-memory caching until invalidated by /upload or status change)
     global _cached_policy_chunks, _cached_bm25_policy_index
@@ -619,8 +642,9 @@ def retrieve_hybrid_candidates(
         if not all_policy_chunks:
             return []
         try:
+            q_vec = query_embedding.tolist() if hasattr(query_embedding, "tolist") else list(query_embedding)
             p_res = p_col.query(
-                query_embeddings=[query_embedding.tolist()],
+                query_embeddings=[q_vec],
                 n_results=min(dense_top_n, len(all_policy_chunks)),
                 where={"status": "active"},
                 include=["documents", "metadatas", "distances"]
@@ -650,8 +674,9 @@ def retrieve_hybrid_candidates(
         if not k_active_data.get("ids"):
             return []
         try:
+            q_vec = query_embedding.tolist() if hasattr(query_embedding, "tolist") else list(query_embedding)
             k_res = k_col.query(
-                query_embeddings=[query_embedding.tolist()],
+                query_embeddings=[q_vec],
                 n_results=min(dense_top_n, len(k_active_data["ids"])),
                 where={"status": "approved"},
                 include=["documents", "metadatas", "distances"]

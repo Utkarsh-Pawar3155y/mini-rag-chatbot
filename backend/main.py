@@ -1,4 +1,20 @@
 import os
+os.environ["OMP_NUM_THREADS"] = "1"
+os.environ["MKL_NUM_THREADS"] = "1"
+os.environ["OPENBLAS_NUM_THREADS"] = "1"
+os.environ["VECLIB_MAXIMUM_THREADS"] = "1"
+os.environ["NUMEXPR_NUM_THREADS"] = "1"
+os.environ["TORCH_NUM_THREADS"] = "1"
+
+try:
+    import torch
+    torch.set_num_threads(1)
+    try:
+        torch.set_num_interop_threads(1)
+    except Exception:
+        pass
+except Exception:
+    pass
 import re
 import shutil
 import threading
@@ -997,7 +1013,12 @@ def chat(
     t_rewrite = time.time() - t_rw_0
 
     t_emb_0 = time.time()
-    query_embedding = embedding_model.encode(search_query)
+    try:
+        import torch
+        with torch.inference_mode():
+            query_embedding = embedding_model.encode(search_query, show_progress_bar=False)
+    except Exception:
+        query_embedding = embedding_model.encode(search_query, show_progress_bar=False)
     t_embed = time.time() - t_emb_0
 
     policy_candidates = []
@@ -1009,6 +1030,7 @@ def chat(
         # Phase 7B+: Advanced Hybrid Retrieval (Dense + BM25 + RRF + Reranker + Evidence Gate)
         hybrid_res = hybrid_retrieval.retrieve_hybrid_candidates(
             question=search_query,
+            query_embedding=query_embedding,
             chroma_client=client,
             embedding_model=embedding_model,
             top_k=5,

@@ -27,6 +27,16 @@ function App() {
   const [uploading, setUploading] = useState(false);
   const [statusMessage, setStatusMessage] = useState("");
 
+  // Navigation & UI state
+  const [activeTab, setActiveTab] = useState("chat"); // 'chat' | 'documents' | 'queue' | 'knowledge' | 'requests' | 'policies'
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [recentQueries, setRecentQueries] = useState([
+    "How many days of Earned Leave do employees get?",
+    "Can it be carried forward?",
+    "Where can I claim internet reimbursement?",
+    "What are the telecommuting guidelines?"
+  ]);
+
   // Ask HR ticket state
   const [submittingTicket, setSubmittingTicket] = useState(false);
   const [ticketSuccessMsg, setTicketSuccessMsg] = useState("");
@@ -51,33 +61,31 @@ function App() {
     setUser(null);
     localStorage.removeItem("token");
     localStorage.removeItem("user");
-    setQuestion("");
-    setResponseObj(null);
-    setStatusMessage("");
     setDocuments([]);
     setHrRequests([]);
     setHrKnowledgeList([]);
-    setSelectedTicket(null);
+    setQuestion("");
+    setResponseObj(null);
+    setStatusMessage("");
+    setActiveTab("chat");
   };
 
   const handleLogin = async (e) => {
     if (e) e.preventDefault();
-    if (!loginUsername.trim() || !loginPassword.trim()) {
-      setLoginError("Please enter both username and password.");
-      return;
-    }
-
-    setLoggingIn(true);
     setLoginError("");
+    setLoggingIn(true);
 
     try {
+      const formData = new URLSearchParams();
+      formData.append("username", loginUsername.trim());
+      formData.append("password", loginPassword);
+
       const res = await fetch(`${API_BASE}/login`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          username: loginUsername.trim(),
-          password: loginPassword,
-        }),
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+        },
+        body: formData.toString(),
       });
 
       const data = await res.json();
@@ -89,11 +97,11 @@ function App() {
         setLoginUsername("");
         setLoginPassword("");
       } else {
-        setLoginError(data.detail || "Invalid credentials.");
+        setLoginError(data.detail || "Authentication failed. Please verify credentials.");
       }
     } catch (error) {
-      console.error("Login error:", error);
-      setLoginError("Could not connect to backend.");
+      console.error(error);
+      setLoginError("Could not reach backend service. Please try again shortly.");
     } finally {
       setLoggingIn(false);
     }
@@ -105,68 +113,59 @@ function App() {
   };
 
   const fetchDocuments = async () => {
-    if (!token || user?.role !== "HR") return;
-
+    if (!token) return;
     try {
       const res = await fetch(`${API_BASE}/documents`, {
         headers: authHeaders,
       });
-
       if (res.status === 401) {
         handleLogout();
         return;
       }
-
       if (res.ok) {
         const data = await res.json();
         setDocuments(data.documents || []);
       }
     } catch (error) {
-      console.error("Failed to fetch documents:", error);
+      console.error("Failed to load documents:", error);
     }
   };
 
   const fetchHrRequests = async () => {
     if (!token) return;
-
     try {
       const res = await fetch(`${API_BASE}/hr-requests`, {
         headers: authHeaders,
       });
-
       if (res.status === 401) {
         handleLogout();
         return;
       }
-
       if (res.ok) {
         const data = await res.json();
         setHrRequests(data.requests || []);
       }
     } catch (error) {
-      console.error("Failed to fetch HR requests:", error);
+      console.error("Failed to load HR requests:", error);
     }
   };
 
   const fetchHrKnowledge = async () => {
     if (!token || user?.role !== "HR") return;
-
     try {
       const res = await fetch(`${API_BASE}/hr-knowledge`, {
         headers: authHeaders,
       });
-
       if (res.status === 401) {
         handleLogout();
         return;
       }
-
       if (res.ok) {
         const data = await res.json();
         setHrKnowledgeList(data.knowledge || []);
       }
     } catch (error) {
-      console.error("Failed to fetch HR knowledge:", error);
+      console.error("Failed to load HR knowledge base:", error);
     }
   };
 
@@ -185,21 +184,23 @@ function App() {
 
       const data = await res.json();
       if (res.ok) {
-        setStatusMessage(`ℹ️ ${data.message}`);
+        setStatusMessage(`✅ ${data.message}`);
         fetchHrKnowledge();
+      } else {
+        alert(data.detail || "Failed to update HR knowledge status.");
       }
     } catch (error) {
-      console.error("Failed to toggle knowledge status:", error);
+      console.error("Failed to update HR knowledge status:", error);
     }
   };
 
   useEffect(() => {
-    if (token) {
-      if (user?.role === "HR") {
-        fetchDocuments();
+    if (token && user) {
+      fetchDocuments();
+      fetchHrRequests();
+      if (user.role === "HR") {
         fetchHrKnowledge();
       }
-      fetchHrRequests();
     }
   }, [token, user]);
 
@@ -208,7 +209,7 @@ function App() {
     if (!file) return;
 
     setUploading(true);
-    setStatusMessage(`Uploading & indexing ${file.name}...`);
+    setStatusMessage("Ingesting and vector-indexing document chunks in ChromaDB...");
 
     try {
       const formData = new FormData();
@@ -222,14 +223,14 @@ function App() {
 
       const data = await res.json();
       if (res.ok) {
-        setStatusMessage(`✅ ${data.message}`);
+        setStatusMessage(`✅ ${data.message} (${data.chunks} chunks created).`);
         fetchDocuments();
       } else {
-        setStatusMessage(`❌ Error: ${data.detail || "Upload failed"}`);
+        setStatusMessage(`❌ Upload failed: ${data.detail || "Unknown error"}`);
       }
     } catch (error) {
       console.error(error);
-      setStatusMessage("❌ Could not upload document.");
+      setStatusMessage("❌ Network error connecting to upload endpoint.");
     } finally {
       setUploading(false);
       e.target.value = "";
@@ -251,7 +252,7 @@ function App() {
 
       const data = await res.json();
       if (res.ok) {
-        setStatusMessage(`ℹ️ ${data.message}`);
+        setStatusMessage(`✅ ${data.message}`);
         fetchDocuments();
       }
     } catch (error) {
@@ -259,8 +260,16 @@ function App() {
     }
   };
 
-  const askQuestion = async () => {
-    if (!question.trim()) return;
+  const askQuestion = async (overrideQ) => {
+    const targetQuestion = (typeof overrideQ === "string" ? overrideQ : question).trim();
+    if (!targetQuestion) return;
+
+    if (overrideQ && typeof overrideQ === "string") {
+      setQuestion(overrideQ);
+    }
+
+    // Add to recent queries list
+    setRecentQueries((prev) => [targetQuestion, ...prev.filter((q) => q !== targetQuestion)].slice(0, 8));
 
     setLoading(true);
     setTicketSuccessMsg("");
@@ -277,7 +286,7 @@ function App() {
           ...authHeaders,
         },
         body: JSON.stringify({
-          question: question,
+          question: targetQuestion,
         }),
       });
 
@@ -321,7 +330,7 @@ function App() {
       const data = await res.json();
       if (res.ok) {
         setTicketSuccessMsg(
-          `✅ Ticket #${data.request.request_id} has been submitted to HR. You can track its status in 'My HR Requests' below.`
+          `✅ Ticket #${data.request.request_id} has been submitted to HR. Track status in 'My HR Requests'.`
         );
         fetchHrRequests();
       } else {
@@ -396,719 +405,850 @@ function App() {
     setQuestion("");
     setResponseObj(null);
     setTicketSuccessMsg("");
+    setActiveTab("chat");
   };
 
-  // LOGIN SCREEN — UCC ENVIRONMENTAL BRANDING
+  const suggestionCards = [
+    {
+      title: "Earned Leave",
+      desc: "Annual entitlement and probation rules",
+      prompt: "How many days of Earned Leave do employees get?",
+      icon: "🏖️",
+    },
+    {
+      title: "Leave Carry Forward",
+      desc: "Maximum accumulation limits and carryover",
+      prompt: "Can Earned Leave be carried forward to next year?",
+      icon: "🔄",
+    },
+    {
+      title: "Telecommuting (WFH)",
+      desc: "Work from home hours and cadence",
+      prompt: "What are the rules for Work From Home / Telecommuting?",
+      icon: "🏠",
+    },
+    {
+      title: "Internet Reimbursement",
+      desc: "Broadband and telephone claim rules",
+      prompt: "Where can I claim internet reimbursement?",
+      icon: "🌐",
+    },
+  ];
+
+  // ============================================================
+  // LOGIN SCREEN (Floating Cortex-Style Canvas + UCC Brand)
+  // ============================================================
   if (!token || !user) {
     return (
-      <div className="ucc-login-wrapper">
-        <div className="ucc-top-utility-bar">
-          <div className="utility-left">
-            <span className="utility-tag">UCC Environmental</span>
-            <span className="utility-divider">•</span>
-            <span>Heavy Industrial Air, Water & Solids Solutions</span>
-          </div>
-          <div className="utility-right">
-            <span>Official HR Operations Portal</span>
-          </div>
-        </div>
-
-        <div className="ucc-login-center">
-          <div className="ucc-login-card">
-            <div className="ucc-login-logo-container">
+      <div className="cortex-canvas">
+        <div className="login-modal-window">
+          <div className="login-header-section">
+            <div className="login-brand-logo-wrap">
               <img src={uccLogo} alt="UCC Environmental" className="ucc-login-logo" />
-              <h1 className="ucc-login-title">HR Policy & Intelligence Portal</h1>
-              <p className="ucc-login-subtitle">Sign in to access official company policy intelligence & HR support</p>
+            </div>
+            <h1 className="login-portal-title">HR Policy Intelligence Hub</h1>
+            <p className="login-portal-subtitle">
+              Sign in with your corporate credentials to access verified policy Q&A and employee HR services.
+            </p>
+          </div>
+
+          <form onSubmit={handleLogin} className="cortex-form">
+            <div className="cortex-input-group">
+              <label>Corporate Email / Username</label>
+              <input
+                type="text"
+                placeholder="e.g. employee@example.com"
+                value={loginUsername}
+                onChange={(e) => setLoginUsername(e.target.value)}
+                required
+              />
             </div>
 
-            <form onSubmit={handleLogin} className="ucc-login-form">
-              <div className="form-field">
-                <label>Corporate Email / Username</label>
-                <input
-                  type="text"
-                  placeholder="e.g., employee@example.com"
-                  value={loginUsername}
-                  onChange={(e) => setLoginUsername(e.target.value)}
-                  required
-                />
-              </div>
+            <div className="cortex-input-group">
+              <label>Password</label>
+              <input
+                type="password"
+                placeholder="Enter password"
+                value={loginPassword}
+                onChange={(e) => setLoginPassword(e.target.value)}
+                required
+              />
+            </div>
 
-              <div className="form-field">
-                <label>Password</label>
-                <input
-                  type="password"
-                  placeholder="Enter your corporate password"
-                  value={loginPassword}
-                  onChange={(e) => setLoginPassword(e.target.value)}
-                  required
-                />
-              </div>
+            {loginError && <div className="cortex-error-alert">{loginError}</div>}
 
-              {loginError && <div className="error-alert">{loginError}</div>}
+            <button type="submit" className="cortex-btn-primary" disabled={loggingIn}>
+              {loggingIn ? "Signing in..." : "Sign In to Portal"}
+            </button>
+          </form>
 
-              <button type="submit" className="btn-ucc-submit" disabled={loggingIn}>
-                {loggingIn ? "Authenticating..." : "Sign In to UCC Portal"}
+          <div className="login-quick-demo-box">
+            <span className="quick-demo-label">Dev Quick Login (Test Roles):</span>
+            <div className="quick-demo-buttons">
+              <button
+                type="button"
+                className="cortex-btn-quick"
+                onClick={() => quickLogin("employee@example.com", "employee123")}
+              >
+                👤 Employee
               </button>
-            </form>
-
-            <div className="ucc-quick-login-box">
-              <p className="quick-login-tag">💡 Quick Login (Dev / Test Accounts):</p>
-              <div className="quick-btn-group">
-                <button
-                  type="button"
-                  className="btn-quick-role"
-                  onClick={() => quickLogin("employee@example.com", "employee123")}
-                >
-                  👤 Employee Account
-                </button>
-                <button
-                  type="button"
-                  className="btn-quick-role"
-                  onClick={() => quickLogin("hr@example.com", "hr123")}
-                >
-                  🛡️ HR Admin Account
-                </button>
-              </div>
+              <button
+                type="button"
+                className="cortex-btn-quick"
+                onClick={() => quickLogin("hr@example.com", "hr123")}
+              >
+                🛡️ HR Admin
+              </button>
             </div>
+          </div>
+
+          <div className="login-card-footer">
+            <span>© {new Date().getFullYear()} UCC Environmental • Internal HR Operations</span>
           </div>
         </div>
-
-        <footer className="ucc-corporate-footer">
-          <div className="footer-inner">
-            <div className="footer-copy">
-              <span>© {new Date().getFullYear()} UCC Environmental. All rights reserved.</span>
-            </div>
-            <div className="footer-confidential">
-              <span>Confidential • Internal Human Resources Portal</span>
-            </div>
-          </div>
-        </footer>
       </div>
     );
   }
 
-  // AUTHENTICATED APP SCREEN
+  // ============================================================
+  // AUTHENTICATED APP SCREEN (Floating Cortex Sidebar Layout)
+  // ============================================================
   const isHR = user.role === "HR";
   const activeCount = documents.filter((d) => d.status === "active").length;
   const pendingCount = hrRequests.filter((r) => r.status === "Pending").length;
   const approvedKnowledgeCount = hrKnowledgeList.filter((k) => k.status === "approved").length;
+  const displayName = user.username.split("@")[0];
 
   return (
-    <div className="ucc-app-wrapper">
-      {/* 1. TOP UTILITY BAR */}
-      <div className="ucc-top-utility-bar">
-        <div className="utility-left">
-          <span className="utility-tag">UCC Environmental</span>
-          <span className="utility-divider">•</span>
-          <span>Global Air, Water & Solids Environmental Technologies</span>
-        </div>
-        <div className="utility-right">
-          <span>📍 Global Operations / India</span>
-          <span className="utility-divider">•</span>
-          <span>Security Clearance: {user.role}</span>
-        </div>
-      </div>
-
-      {/* 2. MAIN CORPORATE HEADER */}
-      <header className="ucc-main-header">
-        <div className="ucc-nav-container">
-          <div className="brand-wrapper">
-            <img src={uccLogo} alt="UCC Environmental" className="ucc-header-logo" />
-            <div className="brand-divider"></div>
-            <div className="brand-titles">
-              <span className="brand-portal-title">HR Policy & Intelligence Portal</span>
-              <span className="brand-portal-sub">{isHR ? "HR Administrator Operations" : "Employee Knowledge & Services"}</span>
+    <div className="cortex-canvas">
+      <div className="cortex-window">
+        {/* LEFT SIDEBAR (Matching Cortex UI) */}
+        <aside className={`cortex-sidebar ${sidebarCollapsed ? "collapsed" : ""}`}>
+          <div className="sidebar-top">
+            <div className="sidebar-brand">
+              <img src={uccLogo} alt="UCC Environmental" className="sidebar-logo" />
+              <button
+                className="btn-collapse"
+                onClick={() => setSidebarCollapsed(!sidebarCollapsed)}
+                title="Toggle Sidebar"
+              >
+                ◫
+              </button>
             </div>
-          </div>
 
-          <div className="user-nav-actions">
-            <div className="user-pill">
-              <div className="user-avatar">{user.username.charAt(0).toUpperCase()}</div>
-              <span className="user-email-text">{user.username}</span>
-              <span className={`role-badge role-${user.role.toLowerCase()}`}>
-                {user.role === "HR" ? "🛡️ HR Admin" : "👤 Employee"}
-              </span>
-            </div>
-            <button className="btn-ucc-logout" onClick={handleLogout} title="Log out of session">
-              Logout 🚪
+            <button className="btn-new-chat" onClick={newChat}>
+              <span className="plus-icon">＋</span> New chat
             </button>
-          </div>
-        </div>
-      </header>
 
-      {/* 3. HERO / STATS BANNER */}
-      <section className="ucc-hero-banner">
-        <div className="hero-inner">
-          <div className="hero-badge-row">
-            <span className="hero-pill">Official Enterprise Policy Knowledge Base</span>
-          </div>
-          <h1>
-            {isHR
-              ? "HR Operations & Policy Governance Dashboard"
-              : "Enterprise HR Policy & Employee Support Assistant"}
-          </h1>
-          <p className="hero-subtitle">
-            {isHR
-              ? "Manage official UCC policy documents, review and resolve employee escalation tickets, and curate reusable knowledge for automated company-wide guidance."
-              : "Search verified company policies, leave entitlements, telecommuting guidelines, and expense reimbursement protocols with instant grounded citations."}
-          </p>
-
-          <div className="hero-stats-row">
-            {isHR ? (
-              <>
-                <div className="stat-chip">
-                  <span>Active Policies:</span>
-                  <strong>{activeCount} / {documents.length}</strong>
-                </div>
-                <div className="stat-chip">
-                  <span>Pending Requests:</span>
-                  <strong>{pendingCount}</strong>
-                </div>
-                <div className="stat-chip">
-                  <span>Reusable Knowledge:</span>
-                  <strong>{approvedKnowledgeCount} Items</strong>
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="stat-chip">
-                  <span>My Active Requests:</span>
-                  <strong>{hrRequests.length} Submitted</strong>
-                </div>
-                <div className="stat-chip">
-                  <span>Policy RAG Status:</span>
-                  <strong>Online & Grounded</strong>
-                </div>
-                <div className="stat-chip">
-                  <span>Retrieval Engine:</span>
-                  <strong>Sub-3s Optimized</strong>
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-      </section>
-
-      {/* 4. MAIN WORKSPACE CONTENT */}
-      <main className="ucc-main-content">
-
-      {/* HR-ONLY: DOCUMENT MANAGEMENT SECTION */}
-      {isHR && (
-        <section className="ucc-card doc-section">
-          <div className="ucc-card-header">
-            <h2>
-              📚 Document Management ({activeCount} active / {documents.length} total)
-            </h2>
-          </div>
-
-          <div className="upload-row">
-            <label className={`upload-btn ${uploading ? "disabled" : ""}`}>
-              {uploading ? "Processing PDF..." : "➕ Upload New Policy PDF"}
+            <div className="sidebar-search-box">
+              <span className="search-icon">🔍</span>
               <input
-                type="file"
-                accept=".pdf"
-                onChange={uploadFile}
-                disabled={uploading}
-                style={{ display: "none" }}
+                type="text"
+                placeholder="Search..."
+                value={question}
+                onChange={(e) => {
+                  setQuestion(e.target.value);
+                  if (activeTab !== "chat") setActiveTab("chat");
+                }}
               />
-            </label>
+              <span className="kbd-shortcut">↵</span>
+            </div>
+
+            {/* NAVIGATION LINKS */}
+            <nav className="sidebar-nav">
+              <button
+                className={`nav-item ${activeTab === "chat" ? "active" : ""}`}
+                onClick={() => setActiveTab("chat")}
+              >
+                <span className="nav-icon">💬</span>
+                <span className="nav-label">Policy Assistant</span>
+              </button>
+
+              {isHR ? (
+                <>
+                  <button
+                    className={`nav-item ${activeTab === "documents" ? "active" : ""}`}
+                    onClick={() => setActiveTab("documents")}
+                  >
+                    <span className="nav-icon">📚</span>
+                    <span className="nav-label">Documents</span>
+                    <span className="nav-count-badge">{activeCount}</span>
+                  </button>
+
+                  <button
+                    className={`nav-item ${activeTab === "queue" ? "active" : ""}`}
+                    onClick={() => setActiveTab("queue")}
+                  >
+                    <span className="nav-icon">📥</span>
+                    <span className="nav-label">Request Queue</span>
+                    {pendingCount > 0 && <span className="nav-count-badge badge-alert">{pendingCount}</span>}
+                  </button>
+
+                  <button
+                    className={`nav-item ${activeTab === "knowledge" ? "active" : ""}`}
+                    onClick={() => setActiveTab("knowledge")}
+                  >
+                    <span className="nav-icon">📖</span>
+                    <span className="nav-label">Knowledge Base</span>
+                    <span className="nav-count-badge">{approvedKnowledgeCount}</span>
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    className={`nav-item ${activeTab === "requests" ? "active" : ""}`}
+                    onClick={() => setActiveTab("requests")}
+                  >
+                    <span className="nav-icon">📋</span>
+                    <span className="nav-label">My HR Requests</span>
+                    {hrRequests.length > 0 && <span className="nav-count-badge">{hrRequests.length}</span>}
+                  </button>
+
+                  <button
+                    className={`nav-item ${activeTab === "policies" ? "active" : ""}`}
+                    onClick={() => setActiveTab("policies")}
+                  >
+                    <span className="nav-icon">📄</span>
+                    <span className="nav-label">Active Policies</span>
+                    <span className="nav-count-badge">{activeCount}</span>
+                  </button>
+                </>
+              )}
+            </nav>
+
+            {/* RECENT INQUIRIES LIST (Cortex Sidebar Feature) */}
+            <div className="sidebar-history-section">
+              <span className="history-label">RECENT INQUIRIES</span>
+              <div className="history-list">
+                {recentQueries.map((q, idx) => (
+                  <button
+                    key={idx}
+                    className="history-item"
+                    onClick={() => {
+                      setActiveTab("chat");
+                      askQuestion(q);
+                    }}
+                    title={q}
+                  >
+                    <span className="history-bullet">•</span>
+                    <span className="history-text">{q}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
 
-          {statusMessage && <div className="status-banner">{statusMessage}</div>}
-
-          {documents.length === 0 ? (
-            <p className="empty-state">
-              No documents uploaded yet. Upload your first HR policy PDF above.
-            </p>
-          ) : (
-            <div className="doc-table-wrapper">
-              <table className="doc-table">
-                <thead>
-                  <tr>
-                    <th>Document Name</th>
-                    <th>Version</th>
-                    <th>Chunks</th>
-                    <th>Uploaded</th>
-                    <th>Status</th>
-                    <th>Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {documents.map((doc) => (
-                    <tr
-                      key={doc.document_id}
-                      className={doc.status === "inactive" ? "row-inactive" : ""}
-                    >
-                      <td className="doc-name" title={doc.document_name}>
-                        📄 {doc.document_name}
-                      </td>
-                      <td>v{doc.version}</td>
-                      <td>{doc.number_of_chunks}</td>
-                      <td>{new Date(doc.uploaded_at).toLocaleDateString()}</td>
-                      <td>
-                        <span className={`badge ${doc.status}`}>
-                          {doc.status}
-                        </span>
-                      </td>
-                      <td>
-                        <button
-                          className={`btn-action ${
-                            doc.status === "active"
-                              ? "btn-deactivate"
-                              : "btn-activate"
-                          }`}
-                          onClick={() => toggleDocumentStatus(doc)}
-                        >
-                          {doc.status === "active" ? "Deactivate" : "Activate"}
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          {/* SIDEBAR FOOTER (USER PROFILE CARD) */}
+          <div className="sidebar-footer">
+            <div className="user-profile-widget">
+              <div className="user-avatar-circle">
+                {user.username.charAt(0).toUpperCase()}
+              </div>
+              <div className="user-details">
+                <span className="user-display-name">{displayName}</span>
+                <span className="user-role-tag">{isHR ? "HR Admin" : "Employee"}</span>
+              </div>
+              <button className="btn-profile-logout" onClick={handleLogout} title="Sign Out">
+                🚪
+              </button>
             </div>
-          )}
-        </section>
-      )}
-
-      {/* HR-ONLY: EMPLOYEE REQUEST QUEUE */}
-      {isHR && (
-        <section className="ucc-card hr-queue-section">
-          <div className="ucc-card-header">
-            <h2>
-              📥 Employee HR Requests Queue ({pendingCount} pending / {hrRequests.length} total)
-            </h2>
           </div>
+        </aside>
 
-          {hrRequests.length === 0 ? (
-            <p className="empty-state">
-              No employee requests in the queue right now.
-            </p>
-          ) : (
-            <div className="doc-table-wrapper">
-              <table className="doc-table">
-                <thead>
-                  <tr>
-                    <th>Ticket ID</th>
-                    <th>Employee</th>
-                    <th>Question</th>
-                    <th>Date</th>
-                    <th>Status</th>
-                    <th>Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {hrRequests.map((req) => (
-                    <tr key={req.request_id}>
-                      <td>
-                        <strong>{req.request_id}</strong>
-                      </td>
-                      <td>{req.employee_username}</td>
-                      <td className="doc-name" title={req.question}>
-                        {req.question}
-                      </td>
-                      <td>{new Date(req.created_at).toLocaleDateString()}</td>
-                      <td>
-                        <span className={`badge-status status-${req.status.toLowerCase().replace(" ", "-")}`}>
-                          {req.status}
-                        </span>
-                      </td>
-                      <td>
-                        <button
-                          className="btn-action btn-review"
-                          onClick={() => {
-                            setSelectedTicket(req);
-                            setHrAnswerText(req.hr_response || "");
-                            setHrStatusChoice(req.status === "Pending" ? "Resolved" : req.status);
-                          }}
-                        >
-                          {req.status === "Resolved" ? "View / Edit" : "Respond 💬"}
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+        {/* RIGHT MAIN WORKSPACE CANVAS */}
+        <main className="cortex-main">
+          {/* TOP CANVAS TOOLBAR */}
+          <header className="cortex-topbar">
+            <div className="topbar-left">
+              <div className="engine-status-pill">
+                <span className="status-dot"></span>
+                <span className="engine-name">UCC Grounded Policy Engine</span>
+                <span className="speed-tag">⚡ Sub-3s</span>
+              </div>
             </div>
-          )}
 
-          {/* HR RESPOND PANEL */}
-          {selectedTicket && (
-            <div className="ticket-modal-card">
-              <div className="modal-header">
-                <h3>✍️ Review & Respond to Ticket #{selectedTicket.request_id}</h3>
-                <button
-                  className="btn-close"
-                  onClick={() => setSelectedTicket(null)}
-                >
-                  ✕
-                </button>
+            <div className="topbar-right">
+              {statusMessage && <span className="topbar-status-msg">{statusMessage}</span>}
+              <button className="btn-topbar-action" onClick={newChat} title="Reset Chat Memory">
+                🔄 Reset Chat
+              </button>
+              <div className={`topbar-role-badge role-${user.role.toLowerCase()}`}>
+                {isHR ? "🛡️ HR Administrator" : "👤 Employee Self-Service"}
               </div>
+            </div>
+          </header>
 
-              <div className="ticket-detail-grid">
-                <div>
-                  <strong>Employee:</strong> {selectedTicket.employee_username}
-                </div>
-                <div>
-                  <strong>Status:</strong> {selectedTicket.status}
-                </div>
-                <div className="full-col">
-                  <strong>Employee Question:</strong>
-                  <p className="question-highlight">"{selectedTicket.question}"</p>
-                </div>
-                {selectedTicket.search_query && (
-                  <div className="full-col">
-                    <strong>Search Query:</strong> <em>"{selectedTicket.search_query}"</em>
+          {/* MAIN CONTENT AREA */}
+          <div className="cortex-content-scroll">
+            {/* VIEW 1: CHAT / POLICY ASSISTANT */}
+            {activeTab === "chat" && (
+              <div className="chat-view-container">
+                {/* WELCOME HERO & 3D GLOWING ORB (Shown when chat is fresh) */}
+                {!responseObj && (
+                  <div className="welcome-hero-section">
+                    <div className="ucc-orb-container">
+                      <div className="ucc-orb"></div>
+                    </div>
+                    <h1 className="welcome-greeting">
+                      Hello, <span className="greeting-name">{displayName}</span>
+                    </h1>
+                    <p className="welcome-tagline">How can I assist you with company policies today?</p>
                   </div>
                 )}
-                {selectedTicket.retrieved_context && (
-                  <div className="full-col">
-                    <strong>RAG Retrieved Context:</strong>
-                    <pre className="context-snippet">{selectedTicket.retrieved_context}</pre>
+
+                {/* CENTRAL FLOATING PROMPT BOX */}
+                <div className="cortex-prompt-card">
+                  <textarea
+                    className="cortex-textarea"
+                    placeholder="Ask anything about UCC HR policies (leave rules, reimbursements, telecommuting, probation)..."
+                    value={question}
+                    onChange={(e) => setQuestion(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
+                        askQuestion();
+                      }
+                    }}
+                    rows={responseObj ? 2 : 3}
+                  />
+
+                  <div className="cortex-prompt-toolbar">
+                    <div className="toolbar-left-tags">
+                      <span className="tool-chip">🔍 Deep Semantic Search</span>
+                      <span className="tool-chip">📄 Verified Citations</span>
+                    </div>
+
+                    <div className="toolbar-right-actions">
+                      <button
+                        className="btn-send-question"
+                        onClick={() => askQuestion()}
+                        disabled={loading || !question.trim()}
+                      >
+                        {loading ? "Searching..." : "Ask Question ➔"}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* QUICK SUGGESTIONS GRID (Shown when no response yet) */}
+                {!responseObj && (
+                  <div className="cortex-suggestions-grid">
+                    {suggestionCards.map((card, idx) => (
+                      <div
+                        key={idx}
+                        className="suggestion-card"
+                        onClick={() => askQuestion(card.prompt)}
+                      >
+                        <div className="suggestion-icon">{card.icon}</div>
+                        <div className="suggestion-info">
+                          <h4 className="suggestion-title">{card.title}</h4>
+                          <p className="suggestion-desc">{card.desc}</p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* AI RESPONSE DISPLAY CONTAINER */}
+                {responseObj && (
+                  <div
+                    className={`cortex-response-card ${
+                      responseObj.status === "insufficient_context"
+                        ? "card-insufficient"
+                        : responseObj.status === "conflicting_policy"
+                        ? "card-conflicting"
+                        : responseObj.status === "answered"
+                        ? "card-answered"
+                        : "card-loading"
+                    }`}
+                  >
+                    <div className="card-response-header">
+                      <div className="response-status-badge">
+                        {responseObj.status === "answered" && (
+                          <span className="status-pill pill-answered">✅ Grounded Policy Answer</span>
+                        )}
+                        {responseObj.status === "insufficient_context" && (
+                          <span className="status-pill pill-insufficient">⚠️ Insufficient Policy Context</span>
+                        )}
+                        {responseObj.status === "conflicting_policy" && (
+                          <span className="status-pill pill-conflicting">⚠️ Conflicting Policy Information</span>
+                        )}
+                        {responseObj.status === "service_unavailable" && (
+                          <span className="status-pill pill-error">⏳ Service Temporarily Unavailable</span>
+                        )}
+                        {responseObj.confidence_score !== undefined &&
+                          responseObj.confidence_score > 0 &&
+                          responseObj.status === "answered" && (
+                            <span className="confidence-pill">
+                              Confidence: {(responseObj.confidence_score * 100).toFixed(1)}%
+                            </span>
+                          )}
+                      </div>
+
+                      {responseObj.search_query && (
+                        <div className="query-pill">
+                          Search Query: <em>"{responseObj.search_query}"</em>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="card-response-body">
+                      <p className="response-paragraph">{responseObj.answer}</p>
+                    </div>
+
+                    {/* ASK HR DIRECT ESCALATION BUTTON */}
+                    {responseObj.status === "insufficient_context" && user?.role === "Employee" && (
+                      <div className="ask-hr-escalation-banner">
+                        <div className="escalation-text">
+                          <strong>Need confirmation from HR?</strong>
+                          <p>Submit this inquiry directly to the HR Support Queue for an official review.</p>
+                        </div>
+                        <button
+                          className="btn-escalate-hr"
+                          onClick={handleAskHR}
+                          disabled={submittingTicket || !!ticketSuccessMsg}
+                        >
+                          {submittingTicket ? "Submitting..." : "🙋‍♂️ Ask HR (Create Support Ticket)"}
+                        </button>
+                      </div>
+                    )}
+
+                    {ticketSuccessMsg && (
+                      <div className="ticket-confirmation-alert">{ticketSuccessMsg}</div>
+                    )}
+
+                    {/* RETRIEVED SOURCES CITATIONS */}
+                    {responseObj.sources && responseObj.sources.length > 0 && (
+                      <div className="citations-tray">
+                        <span className="citations-heading">📚 Verified Supporting Citations:</span>
+                        <div className="citations-chips-wrap">
+                          {responseObj.sources.map((s, idx) => (
+                            <span
+                              key={idx}
+                              className={`citation-chip ${
+                                s.type === "hr_knowledge" ? "chip-knowledge" : "chip-policy"
+                              }`}
+                            >
+                              {s.type === "hr_knowledge" ? (
+                                <>👤 <strong>HR Approved Knowledge:</strong> {s.question || "Policy FAQ"}</>
+                              ) : (
+                                <>📄 <strong>{s.document_name}</strong> (v{s.version}) • Page {s.page}</>
+                              )}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
+            )}
 
-              <form onSubmit={submitHRResponse} className="hr-response-form">
-                <label>
-                  <strong>HR Response:</strong>
-                </label>
-                <textarea
-                  rows="4"
-                  placeholder="Type the official HR response here..."
-                  value={hrAnswerText}
-                  onChange={(e) => setHrAnswerText(e.target.value)}
-                  required
-                />
+            {/* VIEW 2: HR DOCUMENT MANAGEMENT (HR Role) */}
+            {activeTab === "documents" && isHR && (
+              <div className="dashboard-view-container">
+                <div className="dashboard-header-row">
+                  <div>
+                    <h2 className="dashboard-title">📚 Official Document Governance</h2>
+                    <p className="dashboard-desc">
+                      Manage official HR policy PDFs. Uploading new versions automatically indexes chunks in ChromaDB.
+                    </p>
+                  </div>
 
-                <div className="knowledge-checkbox-row">
-                  <label className="checkbox-label">
+                  <label className={`btn-upload-file ${uploading ? "disabled" : ""}`}>
+                    {uploading ? "Uploading & Indexing..." : "➕ Upload Policy PDF"}
                     <input
-                      type="checkbox"
-                      checked={saveAsKnowledge}
-                      onChange={(e) => setSaveAsKnowledge(e.target.checked)}
+                      type="file"
+                      accept=".pdf"
+                      onChange={uploadFile}
+                      disabled={uploading}
+                      style={{ display: "none" }}
                     />
-                    <span>💾 <strong>Save as reusable HR Knowledge</strong> (Indexed for future automated employee Q&A)</span>
                   </label>
                 </div>
 
-                {saveAsKnowledge && (
-                  <div className="knowledge-type-row">
-                    <label>Knowledge Category:</label>
-                    <select
-                      value={knowledgeTypeChoice}
-                      onChange={(e) => setKnowledgeTypeChoice(e.target.value)}
-                    >
-                      <option value="general_policy">General Policy</option>
-                      <option value="general_hr_information">General HR Information</option>
-                      <option value="employee_specific">Employee Specific (Not Shared Globally)</option>
-                    </select>
+                {documents.length === 0 ? (
+                  <div className="dashboard-empty-card">
+                    <p>No documents uploaded yet. Upload your first company policy PDF above.</p>
+                  </div>
+                ) : (
+                  <div className="cortex-table-card">
+                    <table className="cortex-table">
+                      <thead>
+                        <tr>
+                          <th>Document Name</th>
+                          <th>Version</th>
+                          <th>Chunks</th>
+                          <th>Uploaded</th>
+                          <th>Status</th>
+                          <th>Action</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {documents.map((doc) => (
+                          <tr key={doc.document_id} className={doc.status === "inactive" ? "row-muted" : ""}>
+                            <td className="cell-doc-name" title={doc.document_name}>
+                              📄 {doc.document_name}
+                            </td>
+                            <td>v{doc.version}</td>
+                            <td>{doc.number_of_chunks}</td>
+                            <td>{new Date(doc.uploaded_at).toLocaleDateString()}</td>
+                            <td>
+                              <span className={`status-pill pill-${doc.status}`}>{doc.status}</span>
+                            </td>
+                            <td>
+                              <button
+                                className={`btn-table-action ${doc.status === "active" ? "btn-deact" : "btn-act"}`}
+                                onClick={() => toggleDocumentStatus(doc)}
+                              >
+                                {doc.status === "active" ? "Deactivate" : "Activate"}
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
                 )}
-
-                <div className="form-actions">
-                  <div className="status-select-wrap">
-                    <label>Set Ticket Status:</label>
-                    <select
-                      value={hrStatusChoice}
-                      onChange={(e) => setHrStatusChoice(e.target.value)}
-                    >
-                      <option value="Resolved">Resolved (Complete)</option>
-                      <option value="In Progress">In Progress</option>
-                      <option value="Pending">Pending</option>
-                    </select>
-                  </div>
-
-                  <button
-                    type="submit"
-                    className="btn-ucc-primary"
-                    disabled={respondingToTicket}
-                  >
-                    {respondingToTicket ? "Saving..." : "Submit Response ✅"}
-                  </button>
-                </div>
-              </form>
-            </div>
-          )}
-        </section>
-      )}
-
-      {/* HR-ONLY: REUSABLE KNOWLEDGE BASE SECTION */}
-      {isHR && (
-        <section className="ucc-card hr-knowledge-section">
-          <div className="ucc-card-header">
-            <h2>
-              📖 Reusable HR Knowledge Base ({hrKnowledgeList.filter((k) => k.status === "approved").length} approved / {hrKnowledgeList.length} total)
-            </h2>
-          </div>
-
-          {hrKnowledgeList.length === 0 ? (
-            <p className="empty-state">
-              No knowledge entries saved yet. When resolving employee HR requests, check "Save as reusable HR Knowledge" to index them.
-            </p>
-          ) : (
-            <div className="doc-table-wrapper">
-              <table className="doc-table">
-                <thead>
-                  <tr>
-                    <th>Knowledge ID</th>
-                    <th>Question</th>
-                    <th>Approved Answer</th>
-                    <th>Category</th>
-                    <th>Status</th>
-                    <th>Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {hrKnowledgeList.map((k) => (
-                    <tr
-                      key={k.knowledge_id}
-                      className={k.status !== "approved" ? "row-inactive" : ""}
-                    >
-                      <td>
-                        <strong>{k.knowledge_id}</strong>
-                      </td>
-                      <td className="doc-name" title={k.question}>
-                        ❓ {k.question}
-                      </td>
-                      <td className="doc-name" title={k.answer}>
-                        💬 {k.answer}
-                      </td>
-                      <td>
-                        <span className="knowledge-type-chip">{k.knowledge_type}</span>
-                      </td>
-                      <td>
-                        <span className={`badge-status status-${k.status.toLowerCase().replace("_", "-")}`}>
-                          {k.status}
-                        </span>
-                      </td>
-                      <td>
-                        <button
-                          className={`btn-action ${
-                            k.status === "approved"
-                              ? "btn-deactivate"
-                              : "btn-activate"
-                          }`}
-                          onClick={() => toggleKnowledgeStatus(k)}
-                        >
-                          {k.status === "approved" ? "Deactivate" : "Activate"}
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
-      )}
-
-      {/* CHAT SECTION (AVAILABLE TO BOTH EMPLOYEE & HR) */}
-      <section className="ucc-card chat-section">
-        <h2>💬 Ask HR Policy Questions</h2>
-
-        <div className="chat-prompt-box">
-        <textarea
-          className="ucc-textarea"
-          placeholder="Ask anything about company HR policies (e.g. leave eligibility, reimbursement limits, flexible work)..."
-          value={question}
-          onChange={(e) => setQuestion(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              askQuestion();
-            }
-          }}
-        />
-
-        </div>
-
-        <div className="chat-button-group">
-          <button
-            className="btn-ucc-primary"
-            onClick={askQuestion}
-            disabled={loading}
-          >
-            {loading ? "Thinking..." : "Ask Question"}
-          </button>
-          <button className="btn-ucc-secondary" onClick={newChat}>
-            New Chat / Reset Memory
-          </button>
-        </div>
-
-        {responseObj && (
-          <div
-            className={`response-container ${
-              responseObj.status === "insufficient_context"
-                ? "insufficient-box"
-                : responseObj.status === "conflicting_policy"
-                ? "conflicting-box"
-                : responseObj.status === "answered"
-                ? "answered-box"
-                : responseObj.status === "service_unavailable"
-                ? "service-error-box"
-                : "loading-box"
-            }`}
-          >
-            <div className="response-header">
-              <div className="status-indicator">
-                {responseObj.status === "answered" && (
-                  <span className="badge-answered">
-                    ✅ Grounded Policy Answer
-                  </span>
-                )}
-                {responseObj.status === "insufficient_context" && (
-                  <span className="badge-insufficient">
-                    ⚠️ Insufficient Policy Context
-                  </span>
-                )}
-                {responseObj.status === "conflicting_policy" && (
-                  <span className="badge-conflicting">
-                    ⚠️ Conflicting Policy Information
-                  </span>
-                )}
-                {responseObj.status === "service_unavailable" && (
-                  <span className="badge-service-error">
-                    ⏳ Service Temporarily Unavailable
-                  </span>
-                )}
-                {responseObj.confidence_score !== undefined &&
-                  responseObj.confidence_score > 0 &&
-                  responseObj.status === "answered" && (
-                    <span className="confidence-tag">
-                      Confidence: {(responseObj.confidence_score * 100).toFixed(1)}%
-                    </span>
-                  )}
-              </div>
-
-              {responseObj.search_query && (
-                <div className="search-query-label">
-                  Search Query: <em>"{responseObj.search_query}"</em>
-                </div>
-              )}
-            </div>
-
-            <div className="response-body">
-              <p className="response-text">{responseObj.answer}</p>
-            </div>
-
-            {/* ASK HR BUTTON: Triggered ONLY on insufficient_context for Employees */}
-            {responseObj.status === "insufficient_context" && user?.role === "Employee" && (
-              <div className="ask-hr-action-box">
-                <p className="ask-hr-hint">
-                  Would you like to escalate this directly to the HR team?
-                </p>
-                <button
-                  className="btn-ask-hr"
-                  onClick={handleAskHR}
-                  disabled={submittingTicket || !!ticketSuccessMsg}
-                >
-                  {submittingTicket
-                    ? "Submitting to HR..."
-                    : "🙋‍♂️ Ask HR (Create Support Ticket)"}
-                </button>
               </div>
             )}
 
-            {ticketSuccessMsg && (
-              <div className="ticket-success-alert">{ticketSuccessMsg}</div>
-            )}
-
-            {/* SOURCES SECTION */}
-            {responseObj.sources && responseObj.sources.length > 0 && (
-              <div className="sources-section">
-                <h4>📚 Retrieved Citations:</h4>
-                <div className="source-tags">
-                  {responseObj.sources.map((s, idx) => (
-                    <span
-                      key={idx}
-                      className={`source-chip ${
-                        s.type === "hr_knowledge" ? "source-chip-knowledge" : "source-chip-policy"
-                      }`}
-                    >
-                      {s.type === "hr_knowledge" ? (
-                        <>👤 <strong>HR Approved Knowledge:</strong> {s.question || "Policy FAQ"}</>
-                      ) : (
-                        <>📄 <strong>{s.document_name}</strong> (v{s.version}) • Page {s.page}</>
-                      )}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-      </section>
-
-      {/* EMPLOYEE-ONLY: MY HR REQUESTS HISTORY */}
-      {user.role === "Employee" && (
-        <section className="ucc-card my-requests-section">
-          <h2>📋 My HR Requests ({hrRequests.length})</h2>
-
-          {hrRequests.length === 0 ? (
-            <p className="empty-state">
-              You haven't submitted any HR tickets yet. If the chatbot cannot find an answer, you can click "Ask HR" above.
-            </p>
-          ) : (
-            <div className="ticket-list">
-              {hrRequests.map((req) => (
-                <div key={req.request_id} className="ticket-card">
-                  <div className="ticket-card-header">
-                    <div>
-                      <span className="ticket-id">{req.request_id}</span>
-                      <span className="ticket-date">
-                        {new Date(req.created_at).toLocaleString()}
-                      </span>
-                    </div>
-                    <span className={`badge-status status-${req.status.toLowerCase().replace(" ", "-")}`}>
-                      {req.status}
-                    </span>
-                  </div>
-
-                  <div className="ticket-card-body">
-                    <p className="ticket-question">
-                      <strong>Q:</strong> {req.question}
+            {/* VIEW 3: HR REQUEST QUEUE (HR Role) */}
+            {activeTab === "queue" && isHR && (
+              <div className="dashboard-view-container">
+                <div className="dashboard-header-row">
+                  <div>
+                    <h2 className="dashboard-title">📥 Employee Requests Queue</h2>
+                    <p className="dashboard-desc">
+                      Review escalated inquiries, deliver official HR responses, and optionally publish verified Q&A into the reusable knowledge base.
                     </p>
+                  </div>
+                </div>
 
-                    {req.status === "Resolved" && req.hr_response ? (
-                      <div className="hr-answer-box">
-                        <strong>💬 HR Response:</strong>
-                        <p>{req.hr_response}</p>
-                        {req.resolved_at && (
-                          <span className="resolved-time">
-                            Resolved on: {new Date(req.resolved_at).toLocaleString()}
-                          </span>
+                {hrRequests.length === 0 ? (
+                  <div className="dashboard-empty-card">
+                    <p>No employee requests in the queue right now.</p>
+                  </div>
+                ) : (
+                  <div className="cortex-table-card">
+                    <table className="cortex-table">
+                      <thead>
+                        <tr>
+                          <th>Ticket ID</th>
+                          <th>Employee</th>
+                          <th>Question</th>
+                          <th>Date</th>
+                          <th>Status</th>
+                          <th>Action</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {hrRequests.map((req) => (
+                          <tr key={req.request_id}>
+                            <td className="cell-code">
+                              <strong>{req.request_id}</strong>
+                            </td>
+                            <td>{req.employee_username}</td>
+                            <td className="cell-doc-name" title={req.question}>
+                              {req.question}
+                            </td>
+                            <td>{new Date(req.created_at).toLocaleDateString()}</td>
+                            <td>
+                              <span className={`status-pill pill-${req.status.toLowerCase().replace(" ", "-")}`}>
+                                {req.status}
+                              </span>
+                            </td>
+                            <td>
+                              <button
+                                className="btn-table-action btn-review"
+                                onClick={() => {
+                                  setSelectedTicket(req);
+                                  setHrAnswerText(req.hr_response || "");
+                                  setHrStatusChoice(req.status === "Pending" ? "Resolved" : req.status);
+                                }}
+                              >
+                                {req.status === "Resolved" ? "View / Edit" : "Respond 💬"}
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                {/* MODAL / CARD TO RESPOND */}
+                {selectedTicket && (
+                  <div className="cortex-modal-overlay">
+                    <div className="cortex-modal-box">
+                      <div className="modal-top">
+                        <h3>✍️ Review & Respond: Ticket #{selectedTicket.request_id}</h3>
+                        <button className="btn-modal-close" onClick={() => setSelectedTicket(null)}>
+                          ✕
+                        </button>
+                      </div>
+
+                      <div className="modal-info-grid">
+                        <div>
+                          <strong>Employee:</strong> {selectedTicket.employee_username}
+                        </div>
+                        <div>
+                          <strong>Status:</strong> {selectedTicket.status}
+                        </div>
+                        <div className="grid-full">
+                          <strong>Employee Question:</strong>
+                          <div className="question-quote">"{selectedTicket.question}"</div>
+                        </div>
+                        {selectedTicket.retrieved_context && (
+                          <div className="grid-full">
+                            <strong>RAG Retrieved Context:</strong>
+                            <pre className="context-pre">{selectedTicket.retrieved_context}</pre>
+                          </div>
                         )}
                       </div>
-                    ) : req.status === "In Progress" ? (
-                      <p className="status-progress-note">
-                        ⏳ HR is actively reviewing your request.
-                      </p>
-                    ) : (
-                      <p className="status-pending-note">
-                        🕒 Your request is queued for HR review.
-                      </p>
-                    )}
+
+                      <form onSubmit={submitHRResponse} className="modal-response-form">
+                        <label>
+                          <strong>Official HR Response:</strong>
+                        </label>
+                        <textarea
+                          rows="4"
+                          placeholder="Type the official HR response here..."
+                          value={hrAnswerText}
+                          onChange={(e) => setHrAnswerText(e.target.value)}
+                          required
+                        />
+
+                        <div className="checkbox-row">
+                          <label className="checkbox-inline">
+                            <input
+                              type="checkbox"
+                              checked={saveAsKnowledge}
+                              onChange={(e) => setSaveAsKnowledge(e.target.checked)}
+                            />
+                            <span>💾 <strong>Index as Reusable HR Knowledge</strong> (Available for future automated Q&A)</span>
+                          </label>
+                        </div>
+
+                        {saveAsKnowledge && (
+                          <div className="select-row">
+                            <label>Knowledge Category:</label>
+                            <select
+                              value={knowledgeTypeChoice}
+                              onChange={(e) => setKnowledgeTypeChoice(e.target.value)}
+                            >
+                              <option value="general_policy">General Policy</option>
+                              <option value="general_hr_information">General HR Information</option>
+                              <option value="employee_specific">Employee Specific (Personal Confidential)</option>
+                            </select>
+                          </div>
+                        )}
+
+                        <div className="modal-actions-row">
+                          <div className="select-row">
+                            <label>Set Ticket Status:</label>
+                            <select
+                              value={hrStatusChoice}
+                              onChange={(e) => setHrStatusChoice(e.target.value)}
+                            >
+                              <option value="Resolved">Resolved (Complete)</option>
+                              <option value="In Progress">In Progress</option>
+                              <option value="Pending">Pending</option>
+                            </select>
+                          </div>
+
+                          <button type="submit" className="cortex-btn-primary" disabled={respondingToTicket}>
+                            {respondingToTicket ? "Saving..." : "Submit Response ✅"}
+                          </button>
+                        </div>
+                      </form>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* VIEW 4: HR REUSABLE KNOWLEDGE BASE (HR Role) */}
+            {activeTab === "knowledge" && isHR && (
+              <div className="dashboard-view-container">
+                <div className="dashboard-header-row">
+                  <div>
+                    <h2 className="dashboard-title">📖 Reusable HR Knowledge Base</h2>
+                    <p className="dashboard-desc">
+                      Verified answers indexed in ChromaDB that supplement official policy PDFs for instant automated employee resolution.
+                    </p>
                   </div>
                 </div>
-              ))}
-            </div>
-          )}
-        </section>
-      )}
-      </main>
 
-      {/* 5. CORPORATE FOOTER */}
-      <footer className="ucc-corporate-footer">
-        <div className="footer-inner">
-          <div className="footer-copy">
-            <span>© {new Date().getFullYear()} UCC Environmental. All rights reserved.</span>
+                {hrKnowledgeList.length === 0 ? (
+                  <div className="dashboard-empty-card">
+                    <p>No knowledge entries saved yet. When resolving employee requests, check 'Index as Reusable Knowledge'.</p>
+                  </div>
+                ) : (
+                  <div className="cortex-table-card">
+                    <table className="cortex-table">
+                      <thead>
+                        <tr>
+                          <th>Knowledge ID</th>
+                          <th>Question</th>
+                          <th>Approved Answer</th>
+                          <th>Category</th>
+                          <th>Status</th>
+                          <th>Action</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {hrKnowledgeList.map((k) => (
+                          <tr key={k.knowledge_id} className={k.status !== "approved" ? "row-muted" : ""}>
+                            <td className="cell-code">
+                              <strong>{k.knowledge_id}</strong>
+                            </td>
+                            <td className="cell-doc-name" title={k.question}>
+                              ❓ {k.question}
+                            </td>
+                            <td className="cell-doc-name" title={k.answer}>
+                              💬 {k.answer}
+                            </td>
+                            <td>
+                              <span className="category-chip">{k.knowledge_type}</span>
+                            </td>
+                            <td>
+                              <span className={`status-pill pill-${k.status.toLowerCase().replace("_", "-")}`}>
+                                {k.status}
+                              </span>
+                            </td>
+                            <td>
+                              <button
+                                className={`btn-table-action ${k.status === "approved" ? "btn-deact" : "btn-act"}`}
+                                onClick={() => toggleKnowledgeStatus(k)}
+                              >
+                                {k.status === "approved" ? "Deactivate" : "Activate"}
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* VIEW 5: EMPLOYEE'S HR REQUESTS (Employee Role) */}
+            {activeTab === "requests" && !isHR && (
+              <div className="dashboard-view-container">
+                <div className="dashboard-header-row">
+                  <div>
+                    <h2 className="dashboard-title">📋 My Support Requests ({hrRequests.length})</h2>
+                    <p className="dashboard-desc">
+                      Track questions escalated to HR. When HR resolves your inquiry, the verified answer will appear here.
+                    </p>
+                  </div>
+                </div>
+
+                {hrRequests.length === 0 ? (
+                  <div className="dashboard-empty-card">
+                    <p>You haven't submitted any HR tickets yet. If the chatbot cannot find an answer, click 'Ask HR'.</p>
+                  </div>
+                ) : (
+                  <div className="cortex-cards-list">
+                    {hrRequests.map((req) => (
+                      <div key={req.request_id} className="ticket-detail-card">
+                        <div className="ticket-top-row">
+                          <div className="ticket-meta-left">
+                            <span className="ticket-id-tag">{req.request_id}</span>
+                            <span className="ticket-date-tag">{new Date(req.created_at).toLocaleString()}</span>
+                          </div>
+                          <span className={`status-pill pill-${req.status.toLowerCase().replace(" ", "-")}`}>
+                            {req.status}
+                          </span>
+                        </div>
+
+                        <div className="ticket-content">
+                          <p className="ticket-question-text">
+                            <strong>Your Question:</strong> {req.question}
+                          </p>
+
+                          {req.status === "Resolved" && req.hr_response ? (
+                            <div className="ticket-answer-highlight">
+                              <strong>💬 Official HR Response:</strong>
+                              <p>{req.hr_response}</p>
+                              {req.resolved_at && (
+                                <span className="resolved-timestamp">
+                                  Resolved on: {new Date(req.resolved_at).toLocaleString()}
+                                </span>
+                              )}
+                            </div>
+                          ) : req.status === "In Progress" ? (
+                            <div className="ticket-status-note note-progress">
+                              ⏳ HR is actively investigating your inquiry.
+                            </div>
+                          ) : (
+                            <div className="ticket-status-note note-pending">
+                              🕒 Your request is queued for HR review.
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* VIEW 6: EMPLOYEE'S COMPANY POLICIES (Employee Role) */}
+            {activeTab === "policies" && !isHR && (
+              <div className="dashboard-view-container">
+                <div className="dashboard-header-row">
+                  <div>
+                    <h2 className="dashboard-title">📄 Company Policies Directory</h2>
+                    <p className="dashboard-desc">
+                      Browse all officially published and active UCC Environmental HR policy documents.
+                    </p>
+                  </div>
+                </div>
+
+                {documents.filter((d) => d.status === "active").length === 0 ? (
+                  <div className="dashboard-empty-card">
+                    <p>No active policy documents published yet.</p>
+                  </div>
+                ) : (
+                  <div className="cortex-table-card">
+                    <table className="cortex-table">
+                      <thead>
+                        <tr>
+                          <th>Policy Document</th>
+                          <th>Version</th>
+                          <th>Indexed Sections</th>
+                          <th>Effective Date</th>
+                          <th>Status</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {documents
+                          .filter((d) => d.status === "active")
+                          .map((doc) => (
+                            <tr key={doc.document_id}>
+                              <td className="cell-doc-name" title={doc.document_name}>
+                                📄 {doc.document_name}
+                              </td>
+                              <td>v{doc.version}</td>
+                              <td>{doc.number_of_chunks} chunks</td>
+                              <td>{new Date(doc.uploaded_at).toLocaleDateString()}</td>
+                              <td>
+                                <span className="status-pill pill-active">Active Policy</span>
+                              </td>
+                            </tr>
+                          ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
-          <div className="footer-confidential">
-            <span>Confidential • Internal Human Resources & AI Operations Portal</span>
-          </div>
-        </div>
-      </footer>
+        </main>
+      </div>
     </div>
   );
 }

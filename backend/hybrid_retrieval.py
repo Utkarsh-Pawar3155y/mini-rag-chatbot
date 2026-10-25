@@ -52,12 +52,12 @@ HR_TERM_SYNONYMS = {
     "telecommute": ["wfh", "telecommuting", "flexible", "work", "remote"],
     "remote": ["telecommuting", "wfh", "flexible", "work"],
     "fwa": ["flexible", "work", "arrangement", "telecommuting", "wfh"],
-    "el": ["earned", "leave", "accumulation", "carry", "forward", "entitlement"],
-    "earned": ["el", "leave", "accumulation", "entitlement"],
-    "sl": ["sick", "leave"],
-    "sick": ["sl", "leave"],
-    "cl": ["casual", "leave"],
-    "casual": ["cl", "leave"],
+    "el": ["earned", "leave", "leaves", "accumulation", "carry", "forward", "entitlement"],
+    "earned": ["el", "leave", "leaves", "accumulation", "entitlement"],
+    "sl": ["sick", "leave", "leaves"],
+    "sick": ["sl", "leave", "leaves"],
+    "cl": ["casual", "leave", "leaves"],
+    "casual": ["cl", "casual", "leave", "leaves"],
     "pip": ["performance", "improvement", "plan"],
     "hod": ["head", "department", "manager"],
     "internet": ["bandwidth", "telephone", "reimbursement", "connectivity", "mbps", "claim"],
@@ -65,16 +65,46 @@ HR_TERM_SYNONYMS = {
     "hometown": ["location", "pune", "telecommuting", "city"],
     "probation": ["confirmation", "appraisal", "letter"],
     "carry": ["forward", "accumulation", "accumulated", "lapse"],
-    "encashment": ["encash", "leave", "basic", "pay"]
+    "encashment": ["encash", "leave", "basic", "pay"],
+    "tax": ["taxes", "inclusive", "included", "gst", "gstn"],
+    "taxes": ["tax", "inclusive", "included", "gst", "gstn"],
+    "inclusive": ["included", "include", "tax", "taxes"],
+    "included": ["inclusive", "include", "taxes", "tax"],
+    "expense": ["expenses", "travel", "limits", "reimbursement"],
+    "expenses": ["expense", "travel", "limits", "reimbursement"],
+    "leave": ["leaves", "cl", "sl", "el", "pl", "holiday"],
+    "leaves": ["leave", "cl", "sl", "el", "pl", "holiday"],
+    "paternity": ["pl", "leave", "leaves", "childbirth", "male"],
+    "pl": ["paternity", "leave", "leaves"],
+    "maternity": ["ml", "leave", "leaves", "childbirth", "female"],
+    "ml": ["maternity", "leave", "leaves"],
+    "day": ["days", "working", "per", "year"],
+    "days": ["day", "working", "per", "year"],
+    "year": ["annual", "yearly", "per", "cycle"],
+    "annual": ["year", "yearly", "per", "cycle"]
 }
 
 
 def expand_query_terms(raw_tokens: List[str]) -> List[str]:
-    """Expands query tokens using HR acronym and domain synonyms."""
+    """Expands query tokens using HR acronym and domain synonyms with plural/singular normalization."""
     expanded = list(raw_tokens)
     for t in raw_tokens:
         if t in HR_TERM_SYNONYMS:
             expanded.extend(HR_TERM_SYNONYMS[t])
+        # Fast plural/singular inflection normalization
+        if t.endswith("s") and len(t) > 3:
+            stem = t[:-1]
+            if stem in HR_TERM_SYNONYMS:
+                expanded.extend(HR_TERM_SYNONYMS[stem])
+            expanded.append(stem)
+            if t.endswith("es") and len(t) > 4:
+                stem2 = t[:-2]
+                if stem2 in HR_TERM_SYNONYMS:
+                    expanded.extend(HR_TERM_SYNONYMS[stem2])
+                expanded.append(stem2)
+        elif not t.endswith("s") and len(t) > 2:
+            expanded.append(t + "s")
+            expanded.append(t + "es")
     return list(dict.fromkeys(expanded))
 
 
@@ -238,6 +268,10 @@ def reciprocal_rank_fusion(
         key = get_chunk_key(chunk)
         if key not in chunk_map:
             chunk_map[key] = chunk
+        else:
+            # Preserve bm25_score when chunk was already inserted from dense_results
+            if "bm25_score" in chunk and chunk["bm25_score"] is not None:
+                chunk_map[key]["bm25_score"] = chunk["bm25_score"]
         bm25_ranks[key] = rank
         fused_scores[key] = fused_scores.get(key, 0.0) + (1.0 / (rrf_k + rank))
 
@@ -359,7 +393,12 @@ def get_default_chroma_client():
             chroma_port = int(os.getenv("CHROMA_PORT", "443" if "railway.app" in raw_host or "render.com" in raw_host else "8000"))
             chroma_ssl = os.getenv("CHROMA_SSL", "").lower() in ("true", "1") or chroma_port == 443 or "railway.app" in clean_host or "render.com" in clean_host
             chroma_auth = os.getenv("CHROMA_AUTH_TOKEN", "").strip()
-            http_kwargs = {"host": clean_host, "port": chroma_port, "ssl": chroma_ssl}
+            http_kwargs = {
+                "host": clean_host,
+                "port": chroma_port,
+                "ssl": chroma_ssl,
+                "settings": chromadb.config.Settings(chroma_server_ssl_verify=False)
+            }
             if chroma_auth:
                 http_kwargs["headers"] = {"Authorization": f"Bearer {chroma_auth}"}
             _default_chroma_client = chromadb.HttpClient(**http_kwargs)

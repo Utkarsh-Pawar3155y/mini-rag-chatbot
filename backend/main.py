@@ -110,7 +110,12 @@ CHROMA_AUTH_TOKEN = os.getenv("CHROMA_AUTH_TOKEN", "").strip()
 
 if CHROMA_HOST:
     # ── Cloud / Remote ChromaDB (HttpClient) ──
-    http_kwargs = {"host": CHROMA_HOST, "port": CHROMA_PORT, "ssl": CHROMA_SSL}
+    http_kwargs = {
+        "host": CHROMA_HOST,
+        "port": CHROMA_PORT,
+        "ssl": CHROMA_SSL,
+        "settings": chromadb.config.Settings(chroma_server_ssl_verify=False)
+    }
     if CHROMA_AUTH_TOKEN:
         http_kwargs["headers"] = {"Authorization": f"Bearer {CHROMA_AUTH_TOKEN}"}
     client = chromadb.HttpClient(**http_kwargs)
@@ -784,8 +789,24 @@ def _gemini_says_no_answer(text: str) -> bool:
     Returns True if Gemini's response explicitly states that the answer
     was not found in the provided context or that the policy does not establish the item.
     """
-    lower = text.lower()
-    return any(phrase in lower for phrase in _NO_ANSWER_PHRASES)
+    lower = text.lower().strip()
+
+    # Direct refusal prefix
+    if lower.startswith("i couldn't find a policy") or lower.startswith("i could not find a policy") or lower.startswith("no policy or hr-approved information"):
+        return True
+
+    for phrase in _NO_ANSWER_PHRASES:
+        if phrase in lower:
+            # If the phrase is just a polite closing disclaimer or nuance, verify it's an actual refusal
+            if phrase in ("please contact hr for confirmation", "do not specify", "does not specify"):
+                if len(lower) < 220:
+                    return True
+                if any(neg in lower[:120] for neg in ("i couldn't", "i could not", "not available", "no policy", "neither", "none")):
+                    return True
+                continue
+            return True
+
+    return False
 
 
 # ============================================================
@@ -957,6 +978,7 @@ RULES & INSTRUCTIONS:
 10. Mention whether the answer is based on the official policy document (with page number) or HR-approved knowledge.
 11. CRITICAL: When the question asks for a specific procedure, location, contact, or method (e.g. 'Where can I claim...', 'How do I submit an expense claim...', 'Where to send receipts...'), and the provided context does NOT explicitly describe the submission process, portal name, or contact details, do NOT summarize unrelated guidelines or tell them to submit as outlined if no submission procedure exists in the context. In this case, you MUST state:
    "I couldn't find a policy or HR-approved information in the available documents confirming this. Please contact HR for confirmation."
+12. Thoroughly examine tables, bullet points, footnotes, and 'Notes' sections in the context for specific entitlements, leave days (e.g., Casual Leave / CL working days per year), limits, and conditions (e.g., whether travel expense limits are inclusive of taxes). If stated in the context, provide a direct, concise affirmative answer.
 
 Conversation history:
 {history_text}

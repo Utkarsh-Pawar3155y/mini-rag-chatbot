@@ -436,6 +436,7 @@ def activate_document(
 def download_document(
     document_id: str,
     token: Optional[str] = None,
+    inline: bool = False,
     auth_header: Optional[HTTPAuthorizationCredentials] = Depends(auth.security_scheme)
 ):
     """Allows downloading or viewing the original policy PDF file for HR and Employees."""
@@ -472,10 +473,12 @@ def download_document(
     if not os.path.exists(file_path):
         raise HTTPException(status_code=404, detail="Physical PDF file not found on storage")
 
+    disposition = "inline" if inline else "attachment"
     return FileResponse(
         path=file_path,
         filename=doc["document_name"],
-        media_type="application/pdf"
+        media_type="application/pdf",
+        content_disposition_type=disposition
     )
 
 
@@ -836,7 +839,8 @@ def filter_supporting_citations(answer: str, search_query: str, candidates: List
                         "document_name": doc_name,
                         "document_id": doc_id,
                         "page": page,
-                        "version": ver
+                        "version": ver,
+                        "excerpt": cand.get("text", "")
                     })
             elif cand.get("type") == "hr_knowledge":
                 k_id = meta.get("knowledge_id", "")
@@ -851,7 +855,8 @@ def filter_supporting_citations(answer: str, search_query: str, candidates: List
                         "type": "hr_knowledge",
                         "knowledge_id": k_id,
                         "title": title,
-                        "question": k_q
+                        "question": k_q,
+                        "excerpt": k_item["answer"] if k_item else cand.get("text", "")
                     })
 
     # Fall back to top candidate ONLY if answer is grounded and candidates exist
@@ -865,7 +870,8 @@ def filter_supporting_citations(answer: str, search_query: str, candidates: List
                 "document_name": doc_name,
                 "document_id": meta.get("document_id", ""),
                 "page": meta.get("page", 1),
-                "version": meta.get("version", 1)
+                "version": meta.get("version", 1),
+                "excerpt": top_cand.get("text", "")
             })
         else:
             k_id = meta.get("knowledge_id", "")
@@ -877,7 +883,8 @@ def filter_supporting_citations(answer: str, search_query: str, candidates: List
                 "type": "hr_knowledge",
                 "knowledge_id": k_id,
                 "title": title,
-                "question": k_q
+                "question": k_q,
+                "excerpt": k_item["answer"] if k_item else top_cand.get("text", "")
             })
 
     return supporting_sources

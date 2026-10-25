@@ -50,6 +50,52 @@ class ErrorBoundary extends Component {
   }
 }
 
+function renderHighlightedExcerpt(excerpt, answer) {
+  if (!excerpt) {
+    return (
+      <p className="excerpt-text">
+        <em>Referenced from official policy document. Click 'Open in New Window' to view the full PDF page.</em>
+      </p>
+    );
+  }
+
+  const words = (answer || "")
+    .toLowerCase()
+    .replace(/[^\w\s]/g, " ")
+    .split(/\s+/)
+    .filter((w) => w.length >= 4 || /^\d+$/.test(w));
+
+  const stopWords = new Set([
+    "this", "that", "with", "from", "have", "been", "were", "they", "will", "would",
+    "their", "about", "which", "official", "policy", "document", "based", "according",
+    "employee", "employees", "please", "refer", "pages", "page"
+  ]);
+
+  const keyTerms = Array.from(new Set(words.filter((w) => !stopWords.has(w))));
+
+  if (keyTerms.length === 0) {
+    return <p className="excerpt-text">{excerpt}</p>;
+  }
+
+  const escapedTerms = keyTerms.map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const regex = new RegExp(`(\\b(?:${escapedTerms.join("|")})\\b)`, "gi");
+  const parts = excerpt.split(regex);
+
+  return (
+    <p className="excerpt-text">
+      {parts.map((part, i) =>
+        regex.test(part) ? (
+          <mark key={i} className="pdf-text-highlight">
+            {part}
+          </mark>
+        ) : (
+          part
+        )
+      )}
+    </p>
+  );
+}
+
 function MainApp() {
   const [token, setToken] = useState(localStorage.getItem("token") || "");
   const [user, setUser] = useState(() => {
@@ -104,6 +150,9 @@ function MainApp() {
   // HR Knowledge base state
   const [hrKnowledgeList, setHrKnowledgeList] = useState([]);
 
+  // Citation Viewer Modal state
+  const [selectedCitation, setSelectedCitation] = useState(null);
+
   const authHeaders = {
     Authorization: `Bearer ${token}`,
   };
@@ -116,6 +165,7 @@ function MainApp() {
     setDocuments([]);
     setHrRequests([]);
     setHrKnowledgeList([]);
+    setSelectedCitation(null);
     setQuestion("");
     setResponseObj(null);
     setStatusMessage("");
@@ -506,8 +556,22 @@ function MainApp() {
 
     setQuestion("");
     setResponseObj(null);
+    setSelectedCitation(null);
     setTicketSuccessMsg("");
     setActiveTab("chat");
+  };
+
+  const openCitationPopup = (citation) => {
+    let docId = citation.document_id;
+    if (!docId && citation.document_name) {
+      const match = docList.find((d) => d.document_name === citation.document_name);
+      if (match) docId = match.document_id;
+    }
+    setSelectedCitation({
+      ...citation,
+      document_id: docId,
+      answer: responseObj ? responseObj.answer : "",
+    });
   };
 
   const suggestionCards = [
@@ -936,28 +1000,27 @@ function MainApp() {
                     {/* RETRIEVED SOURCES CITATIONS */}
                     {Array.isArray(responseObj.sources) && responseObj.sources.length > 0 && (
                       <div className="citations-tray">
-                        <span className="citations-heading">📚 Verified Supporting Citations (Click to Download PDF):</span>
+                        <span className="citations-heading">📚 Verified Supporting Citations (Click to view page & highlighted answer):</span>
                         <div className="citations-chips-wrap">
                           {responseObj.sources.map((s, idx) => {
                             const isKnowledge = s.type === "hr_knowledge";
-                            const matchedDoc = !isKnowledge ? docList.find((d) => d.document_name === s.document_name) : null;
                             return (
                               <span
                                 key={idx}
                                 className={`citation-chip ${
                                   isKnowledge ? "chip-knowledge" : "chip-policy chip-clickable"
                                 }`}
-                                onClick={() => {
-                                  if (matchedDoc) {
-                                    downloadDocument(matchedDoc);
-                                  }
-                                }}
-                                title={!isKnowledge && matchedDoc ? `Click to download ${s.document_name}` : undefined}
+                                onClick={() => openCitationPopup(s)}
+                                title={
+                                  isKnowledge
+                                    ? "Click to view verified HR Knowledge answer"
+                                    : `Click to view highlighted answer & PDF Page ${s.page}`
+                                }
                               >
                                 {isKnowledge ? (
-                                  <>👤 <strong>HR Approved Knowledge:</strong> {s.question || "Policy FAQ"}</>
+                                  <>👤 <strong>HR Approved Knowledge:</strong> {s.question || "Policy FAQ"} 🔍</>
                                 ) : (
-                                  <>📄 <strong>{s.document_name}</strong> (v{s.version}) • Page {s.page} 📥</>
+                                  <>📄 <strong>{s.document_name}</strong> (v{s.version}) • Page {s.page} 🔍</>
                                 )}
                               </span>
                             );
@@ -1397,6 +1460,135 @@ function MainApp() {
           </div>
         </main>
       </div>
+
+      {/* CITATION HIGHLIGHT & LIVE PDF VIEWER WINDOW POPUP */}
+      {selectedCitation && (
+        <div
+          className="cortex-modal-overlay citation-modal-overlay"
+          onClick={() => setSelectedCitation(null)}
+        >
+          <div
+            className="cortex-modal-box citation-viewer-modal"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="citation-modal-header">
+              <div className="citation-header-left">
+                <div className="citation-title-row">
+                  <span className="citation-header-icon">
+                    {selectedCitation.type === "hr_knowledge" ? "👤" : "📄"}
+                  </span>
+                  <h3 className="citation-header-title">
+                    {selectedCitation.document_name || selectedCitation.question || "Policy Citation"}
+                  </h3>
+                </div>
+
+                <div className="citation-meta-pills">
+                  {selectedCitation.page && (
+                    <span className="citation-tag tag-page">📍 Page {selectedCitation.page}</span>
+                  )}
+                  {selectedCitation.version && (
+                    <span className="citation-tag tag-ver">v{selectedCitation.version}</span>
+                  )}
+                  <span className="citation-tag tag-verified">
+                    {selectedCitation.type === "hr_knowledge"
+                      ? "👤 HR Approved Knowledge"
+                      : "🛡️ Grounded Policy Source"}
+                  </span>
+                </div>
+              </div>
+
+              <div className="citation-header-actions">
+                {selectedCitation.document_id && (
+                  <>
+                    <button
+                      className="btn-citation-action btn-cite-popout"
+                      onClick={() =>
+                        window.open(
+                          `${API_BASE}/documents/${selectedCitation.document_id}/download?token=${token}&inline=true#page=${selectedCitation.page || 1}`,
+                          "_blank",
+                          "width=1100,height=850,resizable=yes,scrollbars=yes"
+                        )
+                      }
+                      title="Open PDF page in detached browser window"
+                    >
+                      ⤢ Open in Browser Window
+                    </button>
+                    <button
+                      className="btn-citation-action btn-cite-download"
+                      onClick={() => downloadDocument(selectedCitation)}
+                      title="Download PDF file"
+                    >
+                      📥 Download PDF
+                    </button>
+                  </>
+                )}
+                <button
+                  className="btn-modal-close"
+                  onClick={() => setSelectedCitation(null)}
+                  title="Close (Esc)"
+                >
+                  ✕
+                </button>
+              </div>
+            </div>
+
+            <div className={`citation-modal-body ${selectedCitation.document_id ? "has-pdf-view" : "text-only"}`}>
+              {/* PANEL 1: HIGHLIGHTED ANSWER & VERIFIED PAGE PASSAGE */}
+              <div className="citation-passage-panel">
+                <div className="citation-card answer-card">
+                  <div className="citation-card-header">
+                    <span className="indicator-dot dot-answer"></span>
+                    <strong>Grounded Answer from System:</strong>
+                  </div>
+                  <p className="citation-answer-content">
+                    {selectedCitation.answer || "Answer derived from verified company policy context."}
+                  </p>
+                </div>
+
+                <div className="citation-card passage-card">
+                  <div className="citation-card-header">
+                    <span className="indicator-dot dot-source"></span>
+                    <strong>
+                      {selectedCitation.type === "hr_knowledge"
+                        ? "Official Approved HR Knowledge:"
+                        : `Verified Source Text from Page ${selectedCitation.page || 1}:`}
+                    </strong>
+                  </div>
+                  <div className="citation-highlight-scrollbox">
+                    {renderHighlightedExcerpt(selectedCitation.excerpt, selectedCitation.answer)}
+                  </div>
+                  <div className="citation-passage-tip">
+                    <span>✨ <strong>Yellow highlight:</strong> Key terms and evidence directly corroborating the answer.</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* PANEL 2: LIVE EMBEDDED PDF VIEWER (JUMPED TO THAT PAGE) */}
+              {selectedCitation.document_id && (
+                <div className="citation-pdf-panel">
+                  <div className="citation-pdf-top">
+                    <span>📄 <strong>Live PDF Page {selectedCitation.page || 1}</strong></span>
+                    <a
+                      href={`${API_BASE}/documents/${selectedCitation.document_id}/download?token=${token}&inline=true#page=${selectedCitation.page || 1}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="link-direct-page"
+                    >
+                      Open direct link ↗
+                    </a>
+                  </div>
+                  <iframe
+                    id="citation-pdf-iframe"
+                    src={`${API_BASE}/documents/${selectedCitation.document_id}/download?token=${token}&inline=true#page=${selectedCitation.page || 1}`}
+                    className="citation-pdf-frame"
+                    title={`Page ${selectedCitation.page || 1} of ${selectedCitation.document_name}`}
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

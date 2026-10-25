@@ -1314,6 +1314,301 @@
 }
 
 /* ------------------------------------------------------------ */
+/* CITATION HIGHLIGHT & LIVE PDF VIEWER MODAL POPUP             */
+/* ------------------------------------------------------------ */
+.citation-modal-overlay {
+  z-index: 1000;
+  background: rgba(0, 23, 46, 0.65);
+  backdrop-filter: blur(6px);
+}
+
+.citation-viewer-modal {
+  max-width: 1160px;
+  width: 95vw;
+  height: 88vh;
+  max-height: 88vh;
+  padding: 20px 24px 24px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  overflow: hidden;
+  box-shadow: 0 30px 80px -10px rgba(0, 34, 68, 0.35);
+}
+
+.citation-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #E2E8F0;
+  flex-shrink: 0;
+}
+
+.citation-header-left {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow: hidden;
+}
+
+.citation-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.citation-header-icon {
+  font-size: 20px;
+}
+
+.citation-header-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  color: #002244;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.citation-meta-pills {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.citation-tag {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: 8px;
+}
+
+.tag-page {
+  background: #EBF8FE;
+  color: #0284C7;
+  border: 1px solid #BAE6FD;
+}
+
+.tag-ver {
+  background: #F1F5F9;
+  color: #475569;
+  border: 1px solid #CBD5E1;
+}
+
+.tag-verified {
+  background: #ECFDF5;
+  color: #059669;
+  border: 1px solid #A7F3D0;
+}
+
+.citation-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.btn-citation-action {
+  background: #FFFFFF;
+  border: 1px solid #CBD5E1;
+  color: #002A4E;
+  padding: 7px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 0.2s ease;
+}
+
+.btn-citation-action:hover {
+  background: #F8FAFD;
+  border-color: #00A3E0;
+  color: #00A3E0;
+  box-shadow: 0 2px 6px rgba(0, 163, 224, 0.15);
+}
+
+.btn-cite-download {
+  background: linear-gradient(135deg, #002A4E 0%, #005A9C 100%);
+  color: #FFFFFF;
+  border: none;
+}
+
+.btn-cite-download:hover {
+  background: linear-gradient(135deg, #003B6D 0%, #00A3E0 100%);
+  color: #FFFFFF;
+}
+
+.citation-modal-body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 460px 1fr;
+  gap: 20px;
+  overflow: hidden;
+  height: 100%;
+}
+
+.citation-modal-body.text-only {
+  grid-template-columns: 1fr;
+}
+
+.citation-passage-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow-y: auto;
+  padding-right: 6px;
+}
+
+.citation-passage-panel::-webkit-scrollbar {
+  width: 5px;
+}
+
+.citation-passage-panel::-webkit-scrollbar-thumb {
+  background: #CBD5E1;
+  border-radius: 4px;
+}
+
+.citation-card {
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 12px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.citation-card.answer-card {
+  background: #F0FDF4;
+  border-color: #BBF7D0;
+}
+
+.citation-card-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  color: #1E293B;
+}
+
+.indicator-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.dot-answer {
+  background: #10B981;
+  box-shadow: 0 0 6px rgba(16, 185, 129, 0.6);
+}
+
+.dot-source {
+  background: #00A3E0;
+  box-shadow: 0 0 6px rgba(0, 163, 224, 0.6);
+}
+
+.citation-answer-content {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: #065F46;
+}
+
+.citation-highlight-scrollbox {
+  background: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  border-radius: 8px;
+  padding: 12px 14px;
+  max-height: 280px;
+  overflow-y: auto;
+  line-height: 1.6;
+  font-size: 13px;
+  color: #334155;
+}
+
+.citation-highlight-scrollbox::-webkit-scrollbar {
+  width: 4px;
+}
+
+.citation-highlight-scrollbox::-webkit-scrollbar-thumb {
+  background: #CBD5E1;
+  border-radius: 4px;
+}
+
+.pdf-text-highlight {
+  background-color: #FEF08A;
+  color: #854D0E;
+  font-weight: 700;
+  padding: 2px 4px;
+  border-radius: 4px;
+  box-shadow: 0 0 6px rgba(254, 240, 138, 0.7);
+}
+
+.citation-passage-tip {
+  font-size: 11.5px;
+  color: #64748B;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.citation-pdf-panel {
+  display: flex;
+  flex-direction: column;
+  background: #F1F5F9;
+  border: 1px solid #CBD5E1;
+  border-radius: 12px;
+  overflow: hidden;
+  height: 100%;
+}
+
+.citation-pdf-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 14px;
+  background: #E2E8F0;
+  font-size: 12px;
+  color: #334155;
+}
+
+.link-direct-page {
+  color: #005A9C;
+  font-weight: 600;
+  text-decoration: none;
+  font-size: 11.5px;
+}
+
+.link-direct-page:hover {
+  text-decoration: underline;
+  color: #00A3E0;
+}
+
+.citation-pdf-frame {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  border: none;
+  background: #FFFFFF;
+}
+
+@media (max-width: 900px) {
+  .citation-modal-body {
+    grid-template-columns: 1fr;
+    overflow-y: auto;
+  }
+  .citation-pdf-panel {
+    min-height: 380px;
+  }
+}
+
+/* ------------------------------------------------------------ */
 /* 7. EMPLOYEE TICKETS LIST CARDS                               */
 /* ------------------------------------------------------------ */
 .cortex-cards-list {

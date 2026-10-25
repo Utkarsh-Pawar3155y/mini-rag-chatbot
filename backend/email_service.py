@@ -231,13 +231,14 @@ def notify_hr_new_request(
     """
     config = get_email_config()
     hr_recipient = config["hr_email"]
+    ticket_display = f"#{request_id}" if not str(request_id).startswith("#") else str(request_id)
 
-    subject = f"New HR Request - {request_id}"
+    subject = f"New HR Request - {ticket_display}"
     body_text = f"""Hello HR Team,
 
 A new employee support request has been submitted to the HR queue.
 
-Request ID: {request_id}
+Request ID: {ticket_display}
 Employee: {employee_username}
 Created At: {created_at}
 Status: Pending
@@ -289,10 +290,11 @@ def notify_employee_request_resolved(
     Sends a notification email to the employee when HR responds to their request.
     """
     config = get_email_config()
-    subject = f"HR Response - {request_id}"
+    ticket_display = f"#{request_id}" if not str(request_id).startswith("#") else str(request_id)
+    subject = f"HR Response - {ticket_display}"
     body_text = f"""Hello,
 
-Your HR support request ({request_id}) has received an official response.
+Your HR support request ({ticket_display}) has received an official response.
 
 Original Question:
 "{question}"

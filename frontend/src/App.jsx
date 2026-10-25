@@ -391,8 +391,9 @@ function MainApp() {
 
       const data = await res.json();
       if (res.ok) {
+        const ticketNum = String(data.request?.request_id || "NEW").replace(/^REQ-/, "").replace(/^#/, "");
         setTicketSuccessMsg(
-          `✅ Ticket #${data.request?.request_id || "NEW"} has been submitted to HR. Track status in 'My HR Requests'.`
+          `✅ Ticket #${ticketNum} has been submitted to HR. Track status in 'My HR Requests'.`
         );
         fetchHrRequests();
       } else {
@@ -434,8 +435,9 @@ function MainApp() {
         const knowMsg = data.knowledge
           ? " and added to Reusable HR Knowledge Base!"
           : "!";
+        const ticketNum = String(selectedTicket.request_id || "").replace(/^REQ-/, "").replace(/^#/, "");
         setStatusMessage(
-          `✅ Response submitted for Ticket #${selectedTicket.request_id}${knowMsg}`
+          `✅ Response submitted for Ticket #${ticketNum}${knowMsg}`
         );
         setSelectedTicket(null);
         setHrAnswerText("");
@@ -1022,7 +1024,7 @@ function MainApp() {
                         {reqList.map((req) => (
                           <tr key={req.request_id}>
                             <td className="cell-code col-q-id">
-                              <strong>{req.request_id}</strong>
+                              <strong>#{String(req.request_id).replace(/^REQ-/, "").replace(/^#/, "")}</strong>
                             </td>
                             <td className="col-q-emp cell-doc-name" title={req.employee_username}>{req.employee_username}</td>
                             <td className="cell-doc-name col-q-desc" title={req.question}>
@@ -1058,7 +1060,7 @@ function MainApp() {
                   <div className="cortex-modal-overlay">
                     <div className="cortex-modal-box">
                       <div className="modal-top">
-                        <h3>✍️ Review & Respond: Ticket #{selectedTicket.request_id}</h3>
+                        <h3>✍️ Review & Respond: Ticket #{String(selectedTicket.request_id).replace(/^REQ-/, "").replace(/^#/, "")}</h3>
                         <button className="btn-modal-close" onClick={() => setSelectedTicket(null)}>
                           ✕
                         </button>
@@ -1232,7 +1234,7 @@ function MainApp() {
                       <div key={req.request_id} className="ticket-detail-card">
                         <div className="ticket-top-row">
                           <div className="ticket-meta-left">
-                            <span className="ticket-id-tag">{req.request_id}</span>
+                            <span className="ticket-id-tag">Ticket #{String(req.request_id).replace(/^REQ-/, "").replace(/^#/, "")}</span>
                             <span className="ticket-date-tag">{new Date(req.created_at).toLocaleString()}</span>
                           </div>
                           <span className={`status-pill pill-${req.status ? req.status.toLowerCase().replace(" ", "-") : "pending"}`}>

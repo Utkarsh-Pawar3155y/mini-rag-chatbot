@@ -44,14 +44,28 @@ def create_hr_request(
     sources: Optional[List[Dict[str, Any]]] = None,
     db_path: str = REQUESTS_DB_PATH,
 ) -> Dict[str, Any]:
-    """Creates a new HR ticket/request for an employee question."""
+    """Creates a new HR ticket/request with sequential serial numbering starting from 1."""
     init_requests_db(db_path)
-    request_id = f"REQ-{uuid.uuid4().hex[:8].upper()}"
     now_iso = datetime.now(timezone.utc).isoformat()
     sources_json = json.dumps(sources or [])
 
     with get_connection(sqlite_path=db_path) as conn:
         cursor = conn.cursor()
+
+        # Calculate next serial request_id starting from 1
+        cursor.execute(sql("SELECT request_id FROM hr_requests"))
+        rows = cursor.fetchall()
+        max_id = 0
+        for row in rows:
+            val = row[0] if isinstance(row, (tuple, list)) else (row.get("request_id") if isinstance(row, dict) else None)
+            if val is not None:
+                cleaned = str(val).replace("REQ-", "").replace("#", "").strip()
+                if cleaned.isdigit():
+                    num = int(cleaned)
+                    if num > max_id:
+                        max_id = num
+        request_id = str(max_id + 1)
+
         cursor.execute(
             sql("""
             INSERT INTO hr_requests (
@@ -90,7 +104,11 @@ def get_request_by_id(request_id: str, db_path: str = REQUESTS_DB_PATH) -> Optio
     init_requests_db(db_path)
     with get_connection(sqlite_path=db_path, row_factory=True) as conn:
         cursor = conn.cursor()
-        cursor.execute(sql("SELECT * FROM hr_requests WHERE request_id = ?"), (request_id,))
+        cleaned = str(request_id).replace("REQ-", "").replace("#", "").strip()
+        cursor.execute(
+            sql("SELECT * FROM hr_requests WHERE request_id = ? OR request_id = ?"),
+            (str(request_id), cleaned),
+        )
         row = cursor.fetchone()
         if not row:
             return None
@@ -98,7 +116,7 @@ def get_request_by_id(request_id: str, db_path: str = REQUESTS_DB_PATH) -> Optio
 
 
 def get_requests_for_employee(employee_id: str, db_path: str = REQUESTS_DB_PATH) -> List[Dict[str, Any]]:
-    """Retrieves all requests submitted by a specific employee."""
+    """Retrieves all requests submitted by a specific employee, sorted newest first."""
     init_requests_db(db_path)
     with get_connection(sqlite_path=db_path, row_factory=True) as conn:
         cursor = conn.cursor()
@@ -107,14 +125,22 @@ def get_requests_for_employee(employee_id: str, db_path: str = REQUESTS_DB_PATH)
             (employee_id,),
         )
         rows = cursor.fetchall()
-        return [_parse_sources(dict_row(r)) for r in rows]
+        result = [_parse_sources(dict_row(r)) for r in rows]
+        try:
+            result.sort(
+                key=lambda x: int(str(x.get("request_id", 0)).replace("REQ-", "").replace("#", "")),
+                reverse=True,
+            )
+        except Exception:
+            pass
+        return result
 
 
 def get_all_hr_requests(
     status_filter: Optional[str] = None,
     db_path: str = REQUESTS_DB_PATH
 ) -> List[Dict[str, Any]]:
-    """Retrieves all requests for the HR dashboard queue with optional status filtering."""
+    """Retrieves all requests for the HR dashboard queue with optional status filtering, sorted newest first."""
     init_requests_db(db_path)
     with get_connection(sqlite_path=db_path, row_factory=True) as conn:
         cursor = conn.cursor()
@@ -126,7 +152,15 @@ def get_all_hr_requests(
         else:
             cursor.execute("SELECT * FROM hr_requests ORDER BY created_at DESC")
         rows = cursor.fetchall()
-        return [_parse_sources(dict_row(r)) for r in rows]
+        result = [_parse_sources(dict_row(r)) for r in rows]
+        try:
+            result.sort(
+                key=lambda x: int(str(x.get("request_id", 0)).replace("REQ-", "").replace("#", "")),
+                reverse=True,
+            )
+        except Exception:
+            pass
+        return result
 
 
 def respond_to_request(
@@ -140,6 +174,11 @@ def respond_to_request(
     now_iso = datetime.now(timezone.utc).isoformat()
     resolved_at = now_iso if new_status == "Resolved" else None
 
+    existing = get_request_by_id(request_id, db_path=db_path)
+    if not existing:
+        return None
+    actual_id = existing["request_id"]
+
     with get_connection(sqlite_path=db_path) as conn:
         cursor = conn.cursor()
         cursor.execute(
@@ -148,8 +187,8 @@ def respond_to_request(
             SET hr_response = ?, status = ?, updated_at = ?, resolved_at = ?
             WHERE request_id = ?
             """),
-            (response_text.strip(), new_status, now_iso, resolved_at, request_id),
+            (response_text.strip(), new_status, now_iso, resolved_at, actual_id),
         )
         conn.commit()
 
-    return get_request_by_id(request_id, db_path=db_path)
+    return get_request_by_id(actual_id, db_path=db_path)

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import React, { useState, useEffect, Component } from "react";
 import "./App.css";
 import uccLogo from "./assets/ucc-logo.jpg";
 
@@ -6,11 +6,63 @@ const API_BASE =
   import.meta.env.VITE_API_BASE_URL ||
   "https://mini-rag-chatbot-production-571b.up.railway.app";
 
-function App() {
+// Error Boundary to prevent any white screen in production
+class ErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, error: null };
+  }
+
+  static getDerivedStateFromError(error) {
+    return { hasError: true, error };
+  }
+
+  componentDidCatch(error, errorInfo) {
+    console.error("ErrorBoundary caught:", error, errorInfo);
+  }
+
+  handleReset = () => {
+    localStorage.clear();
+    window.location.reload();
+  };
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="cortex-canvas">
+          <div className="login-modal-window" style={{ textAlign: "center" }}>
+            <h2 style={{ color: "#DC2626", marginTop: 0 }}>Portal Display Recovery</h2>
+            <p style={{ color: "#475569", fontSize: "14px" }}>
+              A display error occurred. Please click below to reset your local session.
+            </p>
+            <button
+              onClick={this.handleReset}
+              className="cortex-btn-primary"
+              style={{ marginTop: "16px" }}
+            >
+              🔄 Reset Session & Reload
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+function MainApp() {
   const [token, setToken] = useState(localStorage.getItem("token") || "");
-  const [user, setUser] = useState(
-    JSON.parse(localStorage.getItem("user") || "null")
-  );
+  const [user, setUser] = useState(() => {
+    try {
+      const saved = localStorage.getItem("user");
+      if (!saved) return null;
+      const parsed = JSON.parse(saved);
+      if (parsed && typeof parsed === "object") return parsed;
+      return { username: String(saved), role: "Employee" };
+    } catch {
+      return null;
+    }
+  });
 
   // Login form state
   const [loginUsername, setLoginUsername] = useState("");
@@ -70,22 +122,20 @@ function App() {
     setActiveTab("chat");
   };
 
-  const handleLogin = async (e) => {
-    if (e) e.preventDefault();
+  const executeLogin = async (username, password) => {
     setLoginError("");
     setLoggingIn(true);
 
     try {
-      const formData = new URLSearchParams();
-      formData.append("username", loginUsername.trim());
-      formData.append("password", loginPassword);
-
       const res = await fetch(`${API_BASE}/login`, {
         method: "POST",
         headers: {
-          "Content-Type": "application/x-www-form-urlencoded",
+          "Content-Type": "application/json",
         },
-        body: formData.toString(),
+        body: JSON.stringify({
+          username: username.trim(),
+          password: password,
+        }),
       });
 
       const data = await res.json();
@@ -97,19 +147,31 @@ function App() {
         setLoginUsername("");
         setLoginPassword("");
       } else {
-        setLoginError(data.detail || "Authentication failed. Please verify credentials.");
+        let msg = "Authentication failed. Please verify credentials.";
+        if (typeof data.detail === "string") {
+          msg = data.detail;
+        } else if (Array.isArray(data.detail) && data.detail[0]?.msg) {
+          msg = data.detail[0].msg;
+        }
+        setLoginError(msg);
       }
     } catch (error) {
-      console.error(error);
+      console.error("Login request error:", error);
       setLoginError("Could not reach backend service. Please try again shortly.");
     } finally {
       setLoggingIn(false);
     }
   };
 
-  const quickLogin = (username, password) => {
+  const handleLogin = async (e) => {
+    if (e) e.preventDefault();
+    await executeLogin(loginUsername, loginPassword);
+  };
+
+  const quickLogin = async (username, password) => {
     setLoginUsername(username);
     setLoginPassword(password);
+    await executeLogin(username, password);
   };
 
   const fetchDocuments = async () => {
@@ -124,7 +186,7 @@ function App() {
       }
       if (res.ok) {
         const data = await res.json();
-        setDocuments(data.documents || []);
+        setDocuments(Array.isArray(data.documents) ? data.documents : []);
       }
     } catch (error) {
       console.error("Failed to load documents:", error);
@@ -143,7 +205,7 @@ function App() {
       }
       if (res.ok) {
         const data = await res.json();
-        setHrRequests(data.requests || []);
+        setHrRequests(Array.isArray(data.requests) ? data.requests : []);
       }
     } catch (error) {
       console.error("Failed to load HR requests:", error);
@@ -162,7 +224,7 @@ function App() {
       }
       if (res.ok) {
         const data = await res.json();
-        setHrKnowledgeList(data.knowledge || []);
+        setHrKnowledgeList(Array.isArray(data.knowledge) ? data.knowledge : []);
       }
     } catch (error) {
       console.error("Failed to load HR knowledge base:", error);
@@ -330,7 +392,7 @@ function App() {
       const data = await res.json();
       if (res.ok) {
         setTicketSuccessMsg(
-          `✅ Ticket #${data.request.request_id} has been submitted to HR. Track status in 'My HR Requests'.`
+          `✅ Ticket #${data.request?.request_id || "NEW"} has been submitted to HR. Track status in 'My HR Requests'.`
         );
         fetchHrRequests();
       } else {
@@ -475,7 +537,7 @@ function App() {
               />
             </div>
 
-            {loginError && <div className="cortex-error-alert">{loginError}</div>}
+            {loginError && <div className="cortex-error-alert">{String(loginError)}</div>}
 
             <button type="submit" className="cortex-btn-primary" disabled={loggingIn}>
               {loggingIn ? "Signing in..." : "Sign In to Portal"}
@@ -488,6 +550,7 @@ function App() {
               <button
                 type="button"
                 className="cortex-btn-quick"
+                disabled={loggingIn}
                 onClick={() => quickLogin("employee@example.com", "employee123")}
               >
                 👤 Employee
@@ -495,6 +558,7 @@ function App() {
               <button
                 type="button"
                 className="cortex-btn-quick"
+                disabled={loggingIn}
                 onClick={() => quickLogin("hr@example.com", "hr123")}
               >
                 🛡️ HR Admin
@@ -513,11 +577,23 @@ function App() {
   // ============================================================
   // AUTHENTICATED APP SCREEN (Floating Cortex Sidebar Layout)
   // ============================================================
-  const isHR = user.role === "HR";
-  const activeCount = documents.filter((d) => d.status === "active").length;
-  const pendingCount = hrRequests.filter((r) => r.status === "Pending").length;
-  const approvedKnowledgeCount = hrKnowledgeList.filter((k) => k.status === "approved").length;
-  const displayName = user.username.split("@")[0];
+  const isHR = user?.role === "HR";
+  const docList = Array.isArray(documents) ? documents : [];
+  const reqList = Array.isArray(hrRequests) ? hrRequests : [];
+  const knowList = Array.isArray(hrKnowledgeList) ? hrKnowledgeList : [];
+
+  const activeCount = docList.filter((d) => d && d.status === "active").length;
+  const pendingCount = reqList.filter((r) => r && r.status === "Pending").length;
+  const approvedKnowledgeCount = knowList.filter((k) => k && k.status === "approved").length;
+
+  const usernameStr =
+    user && typeof user === "object" && user.username
+      ? String(user.username)
+      : typeof user === "string"
+      ? user
+      : "User";
+  const displayName = usernameStr.includes("@") ? usernameStr.split("@")[0] : usernameStr;
+  const roleName = user?.role || (isHR ? "HR" : "Employee");
 
   return (
     <div className="cortex-canvas">
@@ -601,7 +677,7 @@ function App() {
                   >
                     <span className="nav-icon">📋</span>
                     <span className="nav-label">My HR Requests</span>
-                    {hrRequests.length > 0 && <span className="nav-count-badge">{hrRequests.length}</span>}
+                    {reqList.length > 0 && <span className="nav-count-badge">{reqList.length}</span>}
                   </button>
 
                   <button
@@ -642,7 +718,7 @@ function App() {
           <div className="sidebar-footer">
             <div className="user-profile-widget">
               <div className="user-avatar-circle">
-                {user.username.charAt(0).toUpperCase()}
+                {(usernameStr.charAt(0) || "U").toUpperCase()}
               </div>
               <div className="user-details">
                 <span className="user-display-name">{displayName}</span>
@@ -672,7 +748,7 @@ function App() {
               <button className="btn-topbar-action" onClick={newChat} title="Reset Chat Memory">
                 🔄 Reset Chat
               </button>
-              <div className={`topbar-role-badge role-${user.role.toLowerCase()}`}>
+              <div className={`topbar-role-badge role-${roleName.toLowerCase()}`}>
                 {isHR ? "🛡️ HR Administrator" : "👤 Employee Self-Service"}
               </div>
             </div>
@@ -797,7 +873,7 @@ function App() {
                     </div>
 
                     {/* ASK HR DIRECT ESCALATION BUTTON */}
-                    {responseObj.status === "insufficient_context" && user?.role === "Employee" && (
+                    {responseObj.status === "insufficient_context" && roleName === "Employee" && (
                       <div className="ask-hr-escalation-banner">
                         <div className="escalation-text">
                           <strong>Need confirmation from HR?</strong>
@@ -818,7 +894,7 @@ function App() {
                     )}
 
                     {/* RETRIEVED SOURCES CITATIONS */}
-                    {responseObj.sources && responseObj.sources.length > 0 && (
+                    {Array.isArray(responseObj.sources) && responseObj.sources.length > 0 && (
                       <div className="citations-tray">
                         <span className="citations-heading">📚 Verified Supporting Citations:</span>
                         <div className="citations-chips-wrap">
@@ -867,7 +943,7 @@ function App() {
                   </label>
                 </div>
 
-                {documents.length === 0 ? (
+                {docList.length === 0 ? (
                   <div className="dashboard-empty-card">
                     <p>No documents uploaded yet. Upload your first company policy PDF above.</p>
                   </div>
@@ -885,7 +961,7 @@ function App() {
                         </tr>
                       </thead>
                       <tbody>
-                        {documents.map((doc) => (
+                        {docList.map((doc) => (
                           <tr key={doc.document_id} className={doc.status === "inactive" ? "row-muted" : ""}>
                             <td className="cell-doc-name" title={doc.document_name}>
                               📄 {doc.document_name}
@@ -925,7 +1001,7 @@ function App() {
                   </div>
                 </div>
 
-                {hrRequests.length === 0 ? (
+                {reqList.length === 0 ? (
                   <div className="dashboard-empty-card">
                     <p>No employee requests in the queue right now.</p>
                   </div>
@@ -943,7 +1019,7 @@ function App() {
                         </tr>
                       </thead>
                       <tbody>
-                        {hrRequests.map((req) => (
+                        {reqList.map((req) => (
                           <tr key={req.request_id}>
                             <td className="cell-code">
                               <strong>{req.request_id}</strong>
@@ -954,7 +1030,7 @@ function App() {
                             </td>
                             <td>{new Date(req.created_at).toLocaleDateString()}</td>
                             <td>
-                              <span className={`status-pill pill-${req.status.toLowerCase().replace(" ", "-")}`}>
+                              <span className={`status-pill pill-${req.status ? req.status.toLowerCase().replace(" ", "-") : "pending"}`}>
                                 {req.status}
                               </span>
                             </td>
@@ -1080,7 +1156,7 @@ function App() {
                   </div>
                 </div>
 
-                {hrKnowledgeList.length === 0 ? (
+                {knowList.length === 0 ? (
                   <div className="dashboard-empty-card">
                     <p>No knowledge entries saved yet. When resolving employee requests, check 'Index as Reusable Knowledge'.</p>
                   </div>
@@ -1098,7 +1174,7 @@ function App() {
                         </tr>
                       </thead>
                       <tbody>
-                        {hrKnowledgeList.map((k) => (
+                        {knowList.map((k) => (
                           <tr key={k.knowledge_id} className={k.status !== "approved" ? "row-muted" : ""}>
                             <td className="cell-code">
                               <strong>{k.knowledge_id}</strong>
@@ -1113,7 +1189,7 @@ function App() {
                               <span className="category-chip">{k.knowledge_type}</span>
                             </td>
                             <td>
-                              <span className={`status-pill pill-${k.status.toLowerCase().replace("_", "-")}`}>
+                              <span className={`status-pill pill-${k.status ? k.status.toLowerCase().replace("_", "-") : "approved"}`}>
                                 {k.status}
                               </span>
                             </td>
@@ -1139,27 +1215,27 @@ function App() {
               <div className="dashboard-view-container">
                 <div className="dashboard-header-row">
                   <div>
-                    <h2 className="dashboard-title">📋 My Support Requests ({hrRequests.length})</h2>
+                    <h2 className="dashboard-title">📋 My Support Requests ({reqList.length})</h2>
                     <p className="dashboard-desc">
                       Track questions escalated to HR. When HR resolves your inquiry, the verified answer will appear here.
                     </p>
                   </div>
                 </div>
 
-                {hrRequests.length === 0 ? (
+                {reqList.length === 0 ? (
                   <div className="dashboard-empty-card">
                     <p>You haven't submitted any HR tickets yet. If the chatbot cannot find an answer, click 'Ask HR'.</p>
                   </div>
                 ) : (
                   <div className="cortex-cards-list">
-                    {hrRequests.map((req) => (
+                    {reqList.map((req) => (
                       <div key={req.request_id} className="ticket-detail-card">
                         <div className="ticket-top-row">
                           <div className="ticket-meta-left">
                             <span className="ticket-id-tag">{req.request_id}</span>
                             <span className="ticket-date-tag">{new Date(req.created_at).toLocaleString()}</span>
                           </div>
-                          <span className={`status-pill pill-${req.status.toLowerCase().replace(" ", "-")}`}>
+                          <span className={`status-pill pill-${req.status ? req.status.toLowerCase().replace(" ", "-") : "pending"}`}>
                             {req.status}
                           </span>
                         </div>
@@ -1208,7 +1284,7 @@ function App() {
                   </div>
                 </div>
 
-                {documents.filter((d) => d.status === "active").length === 0 ? (
+                {docList.filter((d) => d && d.status === "active").length === 0 ? (
                   <div className="dashboard-empty-card">
                     <p>No active policy documents published yet.</p>
                   </div>
@@ -1225,8 +1301,8 @@ function App() {
                         </tr>
                       </thead>
                       <tbody>
-                        {documents
-                          .filter((d) => d.status === "active")
+                        {docList
+                          .filter((d) => d && d.status === "active")
                           .map((doc) => (
                             <tr key={doc.document_id}>
                               <td className="cell-doc-name" title={doc.document_name}>
@@ -1253,4 +1329,10 @@ function App() {
   );
 }
 
-export default App;
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <MainApp />
+    </ErrorBoundary>
+  );
+}

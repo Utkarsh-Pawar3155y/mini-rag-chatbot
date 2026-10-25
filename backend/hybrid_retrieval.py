@@ -131,9 +131,33 @@ def extract_substantive_tokens(text: str) -> List[str]:
     return [t for t in tokens if t not in HR_STOPWORDS and len(t) > 1]
 
 
+# Algorithmic Porter Stemmer for automatic morphological normalization
+try:
+    from nltk.stem import PorterStemmer
+    _porter_stemmer = PorterStemmer()
+    def stem_token(token: str) -> str:
+        """Stems token using standard algorithmic Porter Stemmer."""
+        return _porter_stemmer.stem(token.lower())
+except Exception:
+    def stem_token(token: str) -> str:
+        """High-precision pure-Python English suffix normalizer fallback."""
+        w = token.lower()
+        if w.endswith("ies") and len(w) > 4:
+            return w[:-3] + "y"
+        if w.endswith("es") and len(w) > 4:
+            return w[:-2]
+        if w.endswith("s") and not w.endswith("ss") and len(w) > 3:
+            return w[:-1]
+        if w.endswith("ing") and len(w) > 5:
+            return w[:-3]
+        if w.endswith("ed") and len(w) > 4:
+            return w[:-2]
+        return w
+
+
 class BM25Index:
     """
-    In-memory Okapi BM25 index with stopword filtering and synonym awareness.
+    In-memory Okapi BM25 index with stopword filtering, algorithmic stemming, and synonym awareness.
     """
     def __init__(self, corpus: Optional[List[Dict[str, Any]]] = None, k1: float = DEFAULT_BM25_K1, b: float = DEFAULT_BM25_B):
         self.k1 = k1
@@ -151,8 +175,15 @@ class BM25Index:
 
     @staticmethod
     def tokenize(text: str) -> List[str]:
-        """Stopword-filtered tokenizer for substantive terms."""
-        return extract_substantive_tokens(text)
+        """Stopword-filtered tokenizer incorporating algorithmic Porter stemming."""
+        raw_tokens = extract_substantive_tokens(text)
+        tokens = []
+        for t in raw_tokens:
+            tokens.append(t)
+            st = stem_token(t)
+            if st != t:
+                tokens.append(st)
+        return tokens
 
     def fit(self, chunks: List[Dict[str, Any]]):
         """Indexes candidate chunks after stopword removal."""
@@ -377,6 +408,7 @@ class CrossEncoderReranker:
 
             exact_overlap = sum(1 for t in raw_query_tokens if t in text_tokens)
             syn_overlap = sum(1 for t in expanded_query_tokens if t in text_tokens)
+            stem_overlap = len(set(stem_token(t) for t in raw_query_tokens) & set(stem_token(t) for t in text_tokens))
 
             # Phrase matching
             phrase_bonus = 0.0
@@ -389,7 +421,7 @@ class CrossEncoderReranker:
             rrf = c.get("rrf_score", 0.0)
             sim = c.get("similarity") or 0.0
 
-            c["rerank_score"] = (exact_overlap * 3.0) + (syn_overlap * 1.5) + phrase_bonus + (rrf * 50.0) + (sim * 10.0)
+            c["rerank_score"] = (exact_overlap * 3.0) + (stem_overlap * 2.0) + (syn_overlap * 1.5) + phrase_bonus + (rrf * 50.0) + (sim * 10.0)
 
         reranked = sorted(candidates, key=lambda c: c.get("rerank_score", 0.0), reverse=True)
         return reranked[:top_n]
@@ -864,7 +896,9 @@ def retrieve_hybrid_candidates(
         if not check_subject_alignment(question, text):
             return False
 
-        has_term_match = any(t in chunk_tokens for t in expanded_query_tokens)
+        chunk_stems = set(stem_token(t) for t in chunk_tokens) | chunk_tokens
+        query_stems = set(stem_token(t) for t in expanded_query_tokens) | set(expanded_query_tokens)
+        has_term_match = bool(chunk_stems & query_stems)
 
         # Dense evaluation
         dense_ok = False

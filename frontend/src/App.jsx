@@ -949,30 +949,30 @@ function MainApp() {
                   </div>
                 ) : (
                   <div className="cortex-table-card">
-                    <table className="cortex-table">
+                    <table className="cortex-table table-documents">
                       <thead>
                         <tr>
-                          <th>Document Name</th>
-                          <th>Version</th>
-                          <th>Chunks</th>
-                          <th>Uploaded</th>
-                          <th>Status</th>
-                          <th>Action</th>
+                          <th className="col-doc-name">Document Name</th>
+                          <th className="col-doc-ver col-center">Version</th>
+                          <th className="col-doc-chunks col-center">Chunks</th>
+                          <th className="col-doc-date">Uploaded</th>
+                          <th className="col-doc-status col-center">Status</th>
+                          <th className="col-doc-action col-center">Action</th>
                         </tr>
                       </thead>
                       <tbody>
                         {docList.map((doc) => (
                           <tr key={doc.document_id} className={doc.status === "inactive" ? "row-muted" : ""}>
-                            <td className="cell-doc-name" title={doc.document_name}>
+                            <td className="cell-doc-name col-doc-name" title={doc.document_name}>
                               📄 {doc.document_name}
                             </td>
-                            <td>v{doc.version}</td>
-                            <td>{doc.number_of_chunks}</td>
-                            <td>{new Date(doc.uploaded_at).toLocaleDateString()}</td>
-                            <td>
+                            <td className="col-doc-ver col-center">v{doc.version}</td>
+                            <td className="col-doc-chunks col-center">{doc.number_of_chunks}</td>
+                            <td className="col-doc-date">{new Date(doc.uploaded_at).toLocaleDateString()}</td>
+                            <td className="col-doc-status col-center">
                               <span className={`status-pill pill-${doc.status}`}>{doc.status}</span>
                             </td>
-                            <td>
+                            <td className="col-doc-action col-center">
                               <button
                                 className={`btn-table-action ${doc.status === "active" ? "btn-deact" : "btn-act"}`}
                                 onClick={() => toggleDocumentStatus(doc)}
@@ -1007,34 +1007,34 @@ function MainApp() {
                   </div>
                 ) : (
                   <div className="cortex-table-card">
-                    <table className="cortex-table">
+                    <table className="cortex-table table-queue">
                       <thead>
                         <tr>
-                          <th>Ticket ID</th>
-                          <th>Employee</th>
-                          <th>Question</th>
-                          <th>Date</th>
-                          <th>Status</th>
-                          <th>Action</th>
+                          <th className="col-q-id">Ticket ID</th>
+                          <th className="col-q-emp">Employee</th>
+                          <th className="col-q-desc">Question</th>
+                          <th className="col-q-date">Date</th>
+                          <th className="col-q-status col-center">Status</th>
+                          <th className="col-q-action col-center">Action</th>
                         </tr>
                       </thead>
                       <tbody>
                         {reqList.map((req) => (
                           <tr key={req.request_id}>
-                            <td className="cell-code">
+                            <td className="cell-code col-q-id">
                               <strong>{req.request_id}</strong>
                             </td>
-                            <td>{req.employee_username}</td>
-                            <td className="cell-doc-name" title={req.question}>
+                            <td className="col-q-emp cell-doc-name" title={req.employee_username}>{req.employee_username}</td>
+                            <td className="cell-doc-name col-q-desc" title={req.question}>
                               {req.question}
                             </td>
-                            <td>{new Date(req.created_at).toLocaleDateString()}</td>
-                            <td>
+                            <td className="col-q-date">{new Date(req.created_at).toLocaleDateString()}</td>
+                            <td className="col-q-status col-center">
                               <span className={`status-pill pill-${req.status ? req.status.toLowerCase().replace(" ", "-") : "pending"}`}>
                                 {req.status}
                               </span>
                             </td>
-                            <td>
+                            <td className="col-q-action col-center">
                               <button
                                 className="btn-table-action btn-review"
                                 onClick={() => {
@@ -1162,38 +1162,38 @@ function MainApp() {
                   </div>
                 ) : (
                   <div className="cortex-table-card">
-                    <table className="cortex-table">
+                    <table className="cortex-table table-knowledge">
                       <thead>
                         <tr>
-                          <th>Knowledge ID</th>
-                          <th>Question</th>
-                          <th>Approved Answer</th>
-                          <th>Category</th>
-                          <th>Status</th>
-                          <th>Action</th>
+                          <th className="col-know-id">Knowledge ID</th>
+                          <th className="col-know-q">Question</th>
+                          <th className="col-know-ans">Approved Answer</th>
+                          <th className="col-know-cat col-center">Category</th>
+                          <th className="col-know-status col-center">Status</th>
+                          <th className="col-know-action col-center">Action</th>
                         </tr>
                       </thead>
                       <tbody>
                         {knowList.map((k) => (
                           <tr key={k.knowledge_id} className={k.status !== "approved" ? "row-muted" : ""}>
-                            <td className="cell-code">
+                            <td className="cell-code col-know-id" title={k.knowledge_id}>
                               <strong>{k.knowledge_id}</strong>
                             </td>
-                            <td className="cell-doc-name" title={k.question}>
+                            <td className="cell-doc-name col-know-q" title={k.question}>
                               ❓ {k.question}
                             </td>
-                            <td className="cell-doc-name" title={k.answer}>
+                            <td className="cell-doc-name col-know-ans" title={k.answer}>
                               💬 {k.answer}
                             </td>
-                            <td>
-                              <span className="category-chip">{k.knowledge_type}</span>
+                            <td className="col-know-cat col-center">
+                              <span className="category-chip" title={k.knowledge_type}>{k.knowledge_type}</span>
                             </td>
-                            <td>
+                            <td className="col-know-status col-center">
                               <span className={`status-pill pill-${k.status ? k.status.toLowerCase().replace("_", "-") : "approved"}`}>
                                 {k.status}
                               </span>
                             </td>
-                            <td>
+                            <td className="col-know-action col-center">
                               <button
                                 className={`btn-table-action ${k.status === "approved" ? "btn-deact" : "btn-act"}`}
                                 onClick={() => toggleKnowledgeStatus(k)}
@@ -1290,14 +1290,14 @@ function MainApp() {
                   </div>
                 ) : (
                   <div className="cortex-table-card">
-                    <table className="cortex-table">
+                    <table className="cortex-table table-policies">
                       <thead>
                         <tr>
-                          <th>Policy Document</th>
-                          <th>Version</th>
-                          <th>Indexed Sections</th>
-                          <th>Effective Date</th>
-                          <th>Status</th>
+                          <th className="col-pol-name">Policy Document</th>
+                          <th className="col-pol-ver col-center">Version</th>
+                          <th className="col-pol-chunks">Indexed Sections</th>
+                          <th className="col-pol-date">Effective Date</th>
+                          <th className="col-pol-status col-center">Status</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -1305,13 +1305,13 @@ function MainApp() {
                           .filter((d) => d && d.status === "active")
                           .map((doc) => (
                             <tr key={doc.document_id}>
-                              <td className="cell-doc-name" title={doc.document_name}>
+                              <td className="cell-doc-name col-pol-name" title={doc.document_name}>
                                 📄 {doc.document_name}
                               </td>
-                              <td>v{doc.version}</td>
-                              <td>{doc.number_of_chunks} chunks</td>
-                              <td>{new Date(doc.uploaded_at).toLocaleDateString()}</td>
-                              <td>
+                              <td className="col-pol-ver col-center">v{doc.version}</td>
+                              <td className="col-pol-chunks">{doc.number_of_chunks} chunks</td>
+                              <td className="col-pol-date">{new Date(doc.uploaded_at).toLocaleDateString()}</td>
+                              <td className="col-pol-status col-center">
                                 <span className="status-pill pill-active">Active Policy</span>
                               </td>
                             </tr>

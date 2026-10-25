@@ -557,7 +557,8 @@
 .cortex-content-scroll {
   flex: 1;
   overflow-y: auto;
-  padding: 32px 36px 48px 36px;
+  overflow-x: hidden;
+  padding: 28px 32px 40px 32px;
   background: #FAFBFD;
 }
 
@@ -1099,13 +1100,17 @@
   border: 1px solid #E2E8F0;
   box-shadow: 0 4px 16px rgba(0, 34, 68, 0.04);
   overflow: hidden;
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .cortex-table {
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
   text-align: left;
   font-size: 13px;
+  box-sizing: border-box;
 }
 
 .cortex-table thead {
@@ -1114,20 +1119,62 @@
 }
 
 .cortex-table th {
-  padding: 12px 18px;
-  font-size: 11.5px;
+  padding: 12px 10px;
+  font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.5px;
   color: #475569;
+  white-space: nowrap;
+  box-sizing: border-box;
 }
 
 .cortex-table td {
-  padding: 14px 18px;
+  padding: 12px 10px;
   border-bottom: 1px solid #F1F5F9;
   color: #1E293B;
   vertical-align: middle;
+  box-sizing: border-box;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
+
+.col-center {
+  text-align: center;
+}
+
+/* Specific Table Column Widths (Sum = 100%, No Horizontal Overflow) */
+/* Knowledge Base Table */
+.table-knowledge .col-know-id { width: 17%; }
+.table-knowledge .col-know-q { width: 27%; }
+.table-knowledge .col-know-ans { width: 27%; }
+.table-knowledge .col-know-cat { width: 11%; }
+.table-knowledge .col-know-status { width: 8%; }
+.table-knowledge .col-know-action { width: 10%; }
+
+/* Documents Table */
+.table-documents .col-doc-name { width: 40%; }
+.table-documents .col-doc-ver { width: 10%; }
+.table-documents .col-doc-chunks { width: 10%; }
+.table-documents .col-doc-date { width: 14%; }
+.table-documents .col-doc-status { width: 12%; }
+.table-documents .col-doc-action { width: 14%; }
+
+/* Request Queue Table */
+.table-queue .col-q-id { width: 12%; }
+.table-queue .col-q-emp { width: 18%; }
+.table-queue .col-q-desc { width: 38%; }
+.table-queue .col-q-date { width: 12%; }
+.table-queue .col-q-status { width: 10%; }
+.table-queue .col-q-action { width: 10%; }
+
+/* Active Policies Table */
+.table-policies .col-pol-name { width: 44%; }
+.table-policies .col-pol-ver { width: 12%; }
+.table-policies .col-pol-chunks { width: 16%; }
+.table-policies .col-pol-date { width: 14%; }
+.table-policies .col-pol-status { width: 14%; }
 
 .cortex-table tr:last-child td {
   border-bottom: none;
@@ -1145,36 +1192,46 @@
 .cell-doc-name {
   font-weight: 600;
   color: #002A4E;
-  max-width: 280px;
-  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .cell-code {
   font-family: monospace;
-  font-size: 12px;
+  font-size: 11.5px;
   color: #0284C7;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .category-chip {
   background: #F1F5F9;
   border: 1px solid #CBD5E1;
-  padding: 3px 8px;
+  padding: 3px 6px;
   border-radius: 6px;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 500;
   color: #475569;
+  display: inline-block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .btn-table-action {
   border: none;
-  border-radius: 8px;
-  padding: 6px 12px;
-  font-size: 12px;
+  border-radius: 6px;
+  padding: 5px 8px;
+  font-size: 11.5px;
   font-weight: 600;
   cursor: pointer;
   transition: all 0.18s;
+  white-space: nowrap;
+  display: inline-block;
+  text-align: center;
 }
 
 .btn-table-action.btn-deact {

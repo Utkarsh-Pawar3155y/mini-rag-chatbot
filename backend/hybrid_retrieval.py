@@ -395,28 +395,54 @@ QUERY_SUBJECT_WORDS = {
     "marriage": ["marriage", "wedding"],
     "bereavement": ["bereavement", "death", "funeral"],
     "bandwidth": ["bandwidth", "15 mbps", "mbps", "wired"],
+    "internet": ["internet", "broadband", "connectivity", "wi-fi", "wifi", "data charges", "telecom"],
+    "broadband": ["internet", "broadband", "connectivity", "wi-fi", "wifi", "data charges", "telecom"],
+    "pet": ["pet", "pets", "cat", "cats", "dog", "dogs", "animal", "fauna", "xenomorph"],
+    "pets": ["pet", "pets", "cat", "cats", "dog", "dogs", "animal", "fauna", "xenomorph"],
+    "cats": ["pet", "pets", "cat", "cats", "dog", "dogs"],
+    "submarine": ["submarine", "ocean", "exploration"],
     "gstn": ["gstn", "27aaacu3728l1z2", "gst"],
     "hometown": ["hometown", "pune", "location", "different location"]
+}
+
+SPECIALTY_SUBJECTS = {
+    "gym": ["gym", "fitness", "workout"],
+    "pet": ["pet", "pets", "cat", "cats", "dog", "dogs", "xenomorph"],
+    "submarine": ["submarine", "exploration"],
+    "bereavement": ["bereavement", "funeral"]
 }
 
 
 def check_subject_alignment(query: str, text: str) -> bool:
     """
     Verifies if a chunk contains relevant subject terms when a query specifically
-    targets a distinctive HR benefit or policy concept.
+    targets a distinctive HR benefit or policy concept, and blocks cross-domain contamination.
     """
-    raw_q_words = re.findall(r"\b[a-zA-Z0-9_\-\$]+\b", query.lower())
+    raw_q_words = set(re.findall(r"\b[a-zA-Z0-9_\-\$]+\b", query.lower()))
     subjects_in_query = [w for w in raw_q_words if w in QUERY_SUBJECT_WORDS]
 
-    if not subjects_in_query:
-        return True
-
     text_lower = text.lower()
-    for s in subjects_in_query:
-        allowed_terms = QUERY_SUBJECT_WORDS[s]
-        if any(term in text_lower for term in allowed_terms):
-            return True
-    return False
+    text_words = set(re.findall(r"\b[a-zA-Z0-9_\-\$]+\b", text_lower))
+
+    # 1. Forward check: If query specifies a distinctive subject, chunk MUST contain related terms
+    if subjects_in_query:
+        has_match = False
+        for s in subjects_in_query:
+            allowed_terms = QUERY_SUBJECT_WORDS[s]
+            if any(term in text_lower for term in allowed_terms):
+                has_match = True
+                break
+        if not has_match:
+            return False
+
+    # 2. Reverse check: Distinctive specialty subjects in the chunk (e.g. gym, pet, submarine, bereavement)
+    # must NOT cross-contaminate unrelated queries unless the user asked about them!
+    for topic, topic_terms in SPECIALTY_SUBJECTS.items():
+        if any(term in text_words for term in topic_terms):
+            if not any(term in raw_q_words for term in topic_terms):
+                return False
+
+    return True
 
 
 def is_knowledge_item_visible_to_user(

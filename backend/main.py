@@ -787,9 +787,9 @@ def filter_supporting_citations(answer: str, search_query: str, candidates: List
         is_supporting = False
         if overlap_with_answer >= 3 or (overlap_with_answer >= 1 and numbers_match):
             is_supporting = True
-        elif cand.get("type") == "hr_knowledge" and (overlap_with_query >= 1 or overlap_with_answer >= 1):
+        elif cand.get("type") == "hr_knowledge" and overlap_with_answer >= 2:
             is_supporting = True
-        elif (cand.get("similarity") or 0.0) >= 0.60 and overlap_with_query >= 1:
+        elif (cand.get("similarity") or 0.0) >= 0.60 and overlap_with_answer >= 2:
             is_supporting = True
 
         if is_supporting:
@@ -824,8 +824,8 @@ def filter_supporting_citations(answer: str, search_query: str, candidates: List
                         "question": k_q
                     })
 
-    # Fall back to top candidate if strict filtering resulted in 0 but candidates exist
-    if not supporting_sources and candidates:
+    # Fall back to top candidate ONLY if answer is grounded and candidates exist
+    if not supporting_sources and candidates and not _gemini_says_no_answer(answer):
         top_cand = candidates[0]
         meta = top_cand.get("metadata", {})
         if top_cand.get("type") == "policy":
@@ -910,7 +910,7 @@ RULES & INSTRUCTIONS:
 3. Be concise, direct, professional, and practical. Avoid verbose boilerplate.
 4. Answer ONLY what is directly supported by the context.
 5. NEVER invent policy rules, numbers, percentages, allowances, bonuses, or benefits.
-6. If the question asks whether a specific benefit or policy exists (e.g. gym membership discount, free meals, referral bonus, stock options, electricity allowance, company car) and the provided context does NOT mention or establish it, clearly state:
+6. If the question asks whether a specific benefit or policy exists (e.g. gym membership discount, free meals, referral bonus, stock options, electricity allowance, company car) or asks about specific details/procedures not in the context, and the provided context does NOT mention or establish it, clearly state:
    "I couldn't find a policy or HR-approved information in the available documents confirming this. Please contact HR for confirmation."
    Do NOT claim that the company prohibits it unless the text explicitly says so.
 7. If the question asks about Earned Leave during probation, state what the policy explicitly says: Earned Leave can only be availed upon successful completion of the probation period / issuance of confirmation letter. Do not make unsupported legal assumptions.
@@ -918,6 +918,8 @@ RULES & INSTRUCTIONS:
 9. If you detect apparent contradictions between official documents, state:
    "I found conflicting policy information. Please verify with HR."
 10. Mention whether the answer is based on the official policy document (with page number) or HR-approved knowledge.
+11. CRITICAL: When the question asks for a specific procedure, location, contact, or method (e.g. 'Where can I claim...', 'How do I submit an expense claim...', 'Where to send receipts...'), and the provided context does NOT explicitly describe the submission process, portal name, or contact details, do NOT summarize unrelated guidelines or tell them to submit as outlined if no submission procedure exists in the context. In this case, you MUST state:
+   "I couldn't find a policy or HR-approved information in the available documents confirming this. Please contact HR for confirmation."
 
 Conversation history:
 {history_text}

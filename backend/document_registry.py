@@ -38,6 +38,16 @@ def get_all_documents(db_path: str = DB_PATH) -> List[Dict[str, Any]]:
         return [dict_row(r) for r in rows]
 
 
+def get_active_documents(db_path: str = DB_PATH) -> List[Dict[str, Any]]:
+    """Returns all active policy documents."""
+    init_db(db_path)
+    with get_connection(sqlite_path=db_path, row_factory=True) as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM documents WHERE status = 'active' ORDER BY uploaded_at DESC")
+        rows = cursor.fetchall()
+        return [dict_row(r) for r in rows]
+
+
 def get_document(document_id: str, db_path: str = DB_PATH) -> Optional[Dict[str, Any]]:
     """Retrieves a single document by document_id."""
     init_db(db_path)

@@ -1170,11 +1170,12 @@
 .table-queue .col-q-action { width: 10%; }
 
 /* Active Policies Table */
-.table-policies .col-pol-name { width: 44%; }
-.table-policies .col-pol-ver { width: 12%; }
-.table-policies .col-pol-chunks { width: 16%; }
-.table-policies .col-pol-date { width: 14%; }
-.table-policies .col-pol-status { width: 14%; }
+.table-policies .col-pol-name { width: 38%; }
+.table-policies .col-pol-ver { width: 9%; }
+.table-policies .col-pol-chunks { width: 14%; }
+.table-policies .col-pol-date { width: 13%; }
+.table-policies .col-pol-status { width: 11%; }
+.table-policies .col-pol-action { width: 15%; }
 
 .cortex-table tr:last-child td {
   border-bottom: none;
@@ -1261,6 +1262,55 @@
 .btn-table-action.btn-review:hover {
   background: #00A3E0;
   color: #FFFFFF;
+}
+
+.btn-table-action.btn-download {
+  background: #EBF8FE;
+  color: #0077B6;
+  border: 1px solid #BAE6FD;
+}
+
+.btn-table-action.btn-download:hover {
+  background: #00A3E0;
+  color: #FFFFFF;
+  border-color: #00A3E0;
+}
+
+.btn-doc-link {
+  background: transparent;
+  border: none;
+  padding: 0;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: #005A9C;
+  cursor: pointer;
+  text-align: left;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: color 0.15s ease;
+}
+
+.btn-doc-link:hover {
+  color: #00A3E0;
+  text-decoration: underline;
+}
+
+.chip-clickable {
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.chip-clickable:hover {
+  border-color: #00A3E0 !important;
+  background: #EBF8FE !important;
+  color: #0077B6 !important;
+  transform: translateY(-1px);
 }
 
 /* ------------------------------------------------------------ */

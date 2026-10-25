@@ -322,6 +322,44 @@ function MainApp() {
     }
   };
 
+  const downloadDocument = async (doc) => {
+    if (!doc || !doc.document_id) return;
+    try {
+      setStatusMessage(`⏳ Preparing download for "${doc.document_name}"...`);
+      const res = await fetch(`${API_BASE}/documents/${doc.document_id}/download`, {
+        headers: authHeaders,
+      });
+
+      if (res.status === 401) {
+        handleLogout();
+        return;
+      }
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        alert(err.detail || "Failed to download document.");
+        setStatusMessage("");
+        return;
+      }
+
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = doc.document_name || "policy.pdf";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+      setStatusMessage(`✅ Downloaded: ${doc.document_name}`);
+      setTimeout(() => setStatusMessage(""), 4000);
+    } catch (error) {
+      console.error("Download error:", error);
+      alert("Failed to download document file.");
+      setStatusMessage("");
+    }
+  };
+
   const askQuestion = async (overrideQ) => {
     const targetQuestion = (typeof overrideQ === "string" ? overrideQ : question).trim();
     if (!targetQuestion) return;
@@ -898,22 +936,32 @@ function MainApp() {
                     {/* RETRIEVED SOURCES CITATIONS */}
                     {Array.isArray(responseObj.sources) && responseObj.sources.length > 0 && (
                       <div className="citations-tray">
-                        <span className="citations-heading">📚 Verified Supporting Citations:</span>
+                        <span className="citations-heading">📚 Verified Supporting Citations (Click to Download PDF):</span>
                         <div className="citations-chips-wrap">
-                          {responseObj.sources.map((s, idx) => (
-                            <span
-                              key={idx}
-                              className={`citation-chip ${
-                                s.type === "hr_knowledge" ? "chip-knowledge" : "chip-policy"
-                              }`}
-                            >
-                              {s.type === "hr_knowledge" ? (
-                                <>👤 <strong>HR Approved Knowledge:</strong> {s.question || "Policy FAQ"}</>
-                              ) : (
-                                <>📄 <strong>{s.document_name}</strong> (v{s.version}) • Page {s.page}</>
-                              )}
-                            </span>
-                          ))}
+                          {responseObj.sources.map((s, idx) => {
+                            const isKnowledge = s.type === "hr_knowledge";
+                            const matchedDoc = !isKnowledge ? docList.find((d) => d.document_name === s.document_name) : null;
+                            return (
+                              <span
+                                key={idx}
+                                className={`citation-chip ${
+                                  isKnowledge ? "chip-knowledge" : "chip-policy chip-clickable"
+                                }`}
+                                onClick={() => {
+                                  if (matchedDoc) {
+                                    downloadDocument(matchedDoc);
+                                  }
+                                }}
+                                title={!isKnowledge && matchedDoc ? `Click to download ${s.document_name}` : undefined}
+                              >
+                                {isKnowledge ? (
+                                  <>👤 <strong>HR Approved Knowledge:</strong> {s.question || "Policy FAQ"}</>
+                                ) : (
+                                  <>📄 <strong>{s.document_name}</strong> (v{s.version}) • Page {s.page} 📥</>
+                                )}
+                              </span>
+                            );
+                          })}
                         </div>
                       </div>
                     )}
@@ -965,8 +1013,14 @@ function MainApp() {
                       <tbody>
                         {docList.map((doc) => (
                           <tr key={doc.document_id} className={doc.status === "inactive" ? "row-muted" : ""}>
-                            <td className="cell-doc-name col-doc-name" title={doc.document_name}>
-                              📄 {doc.document_name}
+                            <td className="cell-doc-name col-doc-name" title={`Click to download ${doc.document_name}`}>
+                              <button
+                                className="btn-doc-link"
+                                onClick={() => downloadDocument(doc)}
+                                title={`Download ${doc.document_name}`}
+                              >
+                                📄 {doc.document_name}
+                              </button>
                             </td>
                             <td className="col-doc-ver col-center">v{doc.version}</td>
                             <td className="col-doc-chunks col-center">{doc.number_of_chunks}</td>
@@ -1281,7 +1335,7 @@ function MainApp() {
                   <div>
                     <h2 className="dashboard-title">📄 Company Policies Directory</h2>
                     <p className="dashboard-desc">
-                      Browse all officially published and active UCC Environmental HR policy documents.
+                      Browse all officially published and active UCC Environmental HR policy documents. Click any policy to view or download.
                     </p>
                   </div>
                 </div>
@@ -1300,6 +1354,7 @@ function MainApp() {
                           <th className="col-pol-chunks">Indexed Sections</th>
                           <th className="col-pol-date">Effective Date</th>
                           <th className="col-pol-status col-center">Status</th>
+                          <th className="col-pol-action col-center">Action</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -1307,14 +1362,29 @@ function MainApp() {
                           .filter((d) => d && d.status === "active")
                           .map((doc) => (
                             <tr key={doc.document_id}>
-                              <td className="cell-doc-name col-pol-name" title={doc.document_name}>
-                                📄 {doc.document_name}
+                              <td className="cell-doc-name col-pol-name" title={`Click to download ${doc.document_name}`}>
+                                <button
+                                  className="btn-doc-link"
+                                  onClick={() => downloadDocument(doc)}
+                                  title={`Download ${doc.document_name}`}
+                                >
+                                  📄 {doc.document_name}
+                                </button>
                               </td>
                               <td className="col-pol-ver col-center">v{doc.version}</td>
                               <td className="col-pol-chunks">{doc.number_of_chunks} chunks</td>
                               <td className="col-pol-date">{new Date(doc.uploaded_at).toLocaleDateString()}</td>
                               <td className="col-pol-status col-center">
                                 <span className="status-pill pill-active">Active Policy</span>
+                              </td>
+                              <td className="col-pol-action col-center">
+                                <button
+                                  className="btn-table-action btn-download"
+                                  onClick={() => downloadDocument(doc)}
+                                  title={`Download ${doc.document_name}`}
+                                >
+                                  📥 Download
+                                </button>
                               </td>
                             </tr>
                           ))}

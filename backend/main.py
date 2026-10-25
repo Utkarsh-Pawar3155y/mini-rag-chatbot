@@ -32,7 +32,8 @@ try:
 except ImportError:
     pass
 
-from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Depends, status
+from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Depends, Query, status
+from fastapi.security import HTTPAuthorizationCredentials
 from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
@@ -371,9 +372,12 @@ def get_me(current_user: dict = Depends(auth.get_current_user)):
 # ============================================================
 
 @app.get("/documents")
-def list_documents(current_user: dict = Depends(auth.require_hr)):
-    """Retrieves list of all registered policy documents (HR Role Required)."""
-    docs = document_registry.get_all_documents()
+def list_documents(current_user: dict = Depends(auth.get_current_user)):
+    """Retrieves list of registered policy documents: all for HR, active-only for Employees."""
+    if current_user.get("role") == "HR":
+        docs = document_registry.get_all_documents()
+    else:
+        docs = document_registry.get_active_documents()
     return {
         "documents": docs
     }
@@ -431,12 +435,38 @@ def activate_document(
 @app.get("/documents/{document_id}/download")
 def download_document(
     document_id: str,
-    current_user: dict = Depends(auth.require_authenticated)
+    token: Optional[str] = None,
+    auth_header: Optional[HTTPAuthorizationCredentials] = Depends(auth.security_scheme)
 ):
-    """Allows downloading or viewing the original policy PDF file."""
+    """Allows downloading or viewing the original policy PDF file for HR and Employees."""
+    raw_token = None
+    if auth_header and auth_header.credentials:
+        raw_token = auth_header.credentials
+    elif token:
+        raw_token = token
+
+    if not raw_token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authentication required to download document.",
+            headers={"WWW-Authenticate": "Bearer"}
+        )
+
+    try:
+        payload = auth.decode_access_token(raw_token)
+        user_id = payload.get("sub")
+        current_user = auth.get_user_by_id(user_id) if user_id else None
+        if not current_user:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found.")
+    except Exception:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired session token.")
+
     doc = document_registry.get_document(document_id)
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
+
+    if current_user.get("role") != "HR" and doc.get("status") != "active":
+        raise HTTPException(status_code=403, detail="Document is not active.")
 
     file_path = storage_service.get_local_path(doc.get("file_path", ""))
     if not os.path.exists(file_path):

@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import "./App.css";
+import uccLogo from "./assets/ucc-logo.jpg";
 
 const API_BASE =
   import.meta.env.VITE_API_BASE_URL ||
@@ -397,64 +398,91 @@ function App() {
     setTicketSuccessMsg("");
   };
 
-  // LOGIN SCREEN
+  // LOGIN SCREEN — UCC ENVIRONMENTAL BRANDING
   if (!token || !user) {
     return (
-      <div className="login-container">
-        <div className="login-card">
-          <h1>🔐 HR RAG Assistant</h1>
-          <p className="subtitle">Sign in to access HR policy intelligence & support</p>
+      <div className="ucc-login-wrapper">
+        <div className="ucc-top-utility-bar">
+          <div className="utility-left">
+            <span className="utility-tag">UCC Environmental</span>
+            <span className="utility-divider">•</span>
+            <span>Heavy Industrial Air, Water & Solids Solutions</span>
+          </div>
+          <div className="utility-right">
+            <span>Official HR Operations Portal</span>
+          </div>
+        </div>
 
-          <form onSubmit={handleLogin} className="login-form">
-            <div className="form-group">
-              <label>Email / Username</label>
-              <input
-                type="text"
-                placeholder="e.g., employee@example.com"
-                value={loginUsername}
-                onChange={(e) => setLoginUsername(e.target.value)}
-                required
-              />
+        <div className="ucc-login-center">
+          <div className="ucc-login-card">
+            <div className="ucc-login-logo-container">
+              <img src={uccLogo} alt="UCC Environmental" className="ucc-login-logo" />
+              <h1 className="ucc-login-title">HR Policy & Intelligence Portal</h1>
+              <p className="ucc-login-subtitle">Sign in to access official company policy intelligence & HR support</p>
             </div>
 
-            <div className="form-group">
-              <label>Password</label>
-              <input
-                type="password"
-                placeholder="Enter password"
-                value={loginPassword}
-                onChange={(e) => setLoginPassword(e.target.value)}
-                required
-              />
-            </div>
+            <form onSubmit={handleLogin} className="ucc-login-form">
+              <div className="form-field">
+                <label>Corporate Email / Username</label>
+                <input
+                  type="text"
+                  placeholder="e.g., employee@example.com"
+                  value={loginUsername}
+                  onChange={(e) => setLoginUsername(e.target.value)}
+                  required
+                />
+              </div>
 
-            {loginError && <div className="error-alert">{loginError}</div>}
+              <div className="form-field">
+                <label>Password</label>
+                <input
+                  type="password"
+                  placeholder="Enter your corporate password"
+                  value={loginPassword}
+                  onChange={(e) => setLoginPassword(e.target.value)}
+                  required
+                />
+              </div>
 
-            <button type="submit" className="btn-primary" disabled={loggingIn}>
-              {loggingIn ? "Authenticating..." : "Sign In"}
-            </button>
-          </form>
+              {loginError && <div className="error-alert">{loginError}</div>}
 
-          <div className="seed-accounts-box">
-            <p className="seed-title">💡 Dev Quick Login (Test Accounts):</p>
-            <div className="seed-btn-group">
-              <button
-                type="button"
-                className="btn-seed"
-                onClick={() => quickLogin("employee@example.com", "employee123")}
-              >
-                👤 Employee Account
+              <button type="submit" className="btn-ucc-submit" disabled={loggingIn}>
+                {loggingIn ? "Authenticating..." : "Sign In to UCC Portal"}
               </button>
-              <button
-                type="button"
-                className="btn-seed"
-                onClick={() => quickLogin("hr@example.com", "hr123")}
-              >
-                🛡️ HR Admin Account
-              </button>
+            </form>
+
+            <div className="ucc-quick-login-box">
+              <p className="quick-login-tag">💡 Quick Login (Dev / Test Accounts):</p>
+              <div className="quick-btn-group">
+                <button
+                  type="button"
+                  className="btn-quick-role"
+                  onClick={() => quickLogin("employee@example.com", "employee123")}
+                >
+                  👤 Employee Account
+                </button>
+                <button
+                  type="button"
+                  className="btn-quick-role"
+                  onClick={() => quickLogin("hr@example.com", "hr123")}
+                >
+                  🛡️ HR Admin Account
+                </button>
+              </div>
             </div>
           </div>
         </div>
+
+        <footer className="ucc-corporate-footer">
+          <div className="footer-inner">
+            <div className="footer-copy">
+              <span>© {new Date().getFullYear()} UCC Environmental. All rights reserved.</span>
+            </div>
+            <div className="footer-confidential">
+              <span>Confidential • Internal Human Resources Portal</span>
+            </div>
+          </div>
+        </footer>
       </div>
     );
   }
@@ -463,35 +491,111 @@ function App() {
   const isHR = user.role === "HR";
   const activeCount = documents.filter((d) => d.status === "active").length;
   const pendingCount = hrRequests.filter((r) => r.status === "Pending").length;
+  const approvedKnowledgeCount = hrKnowledgeList.filter((k) => k.status === "approved").length;
 
   return (
-    <div className="container">
-      {/* TOP USER NAVBAR */}
-      <header className="header">
-        <div className="user-bar">
-          <div className="user-info">
-            <span className="user-name">👤 {user.username}</span>
-            <span className={`role-badge role-${user.role.toLowerCase()}`}>
-              {user.role}
-            </span>
-          </div>
-          <button className="btn-logout" onClick={handleLogout}>
-            Logout 🚪
-          </button>
+    <div className="ucc-app-wrapper">
+      {/* 1. TOP UTILITY BAR */}
+      <div className="ucc-top-utility-bar">
+        <div className="utility-left">
+          <span className="utility-tag">UCC Environmental</span>
+          <span className="utility-divider">•</span>
+          <span>Global Air, Water & Solids Environmental Technologies</span>
         </div>
+        <div className="utility-right">
+          <span>📍 Global Operations / India</span>
+          <span className="utility-divider">•</span>
+          <span>Security Clearance: {user.role}</span>
+        </div>
+      </div>
 
-        <h1>📑 Mini HR RAG Assistant</h1>
-        <p className="subtitle">
-          {isHR
-            ? "HR Administrator Portal — Document Ingestion, Ticket Queue & Policy Q&A"
-            : "Employee Portal — Grounded Policy Assistant & Ask HR Support"}
-        </p>
+      {/* 2. MAIN CORPORATE HEADER */}
+      <header className="ucc-main-header">
+        <div className="ucc-nav-container">
+          <div className="brand-wrapper">
+            <img src={uccLogo} alt="UCC Environmental" className="ucc-header-logo" />
+            <div className="brand-divider"></div>
+            <div className="brand-titles">
+              <span className="brand-portal-title">HR Policy & Intelligence Portal</span>
+              <span className="brand-portal-sub">{isHR ? "HR Administrator Operations" : "Employee Knowledge & Services"}</span>
+            </div>
+          </div>
+
+          <div className="user-nav-actions">
+            <div className="user-pill">
+              <div className="user-avatar">{user.username.charAt(0).toUpperCase()}</div>
+              <span className="user-email-text">{user.username}</span>
+              <span className={`role-badge role-${user.role.toLowerCase()}`}>
+                {user.role === "HR" ? "🛡️ HR Admin" : "👤 Employee"}
+              </span>
+            </div>
+            <button className="btn-ucc-logout" onClick={handleLogout} title="Log out of session">
+              Logout 🚪
+            </button>
+          </div>
+        </div>
       </header>
+
+      {/* 3. HERO / STATS BANNER */}
+      <section className="ucc-hero-banner">
+        <div className="hero-inner">
+          <div className="hero-badge-row">
+            <span className="hero-pill">Official Enterprise Policy Knowledge Base</span>
+          </div>
+          <h1>
+            {isHR
+              ? "HR Operations & Policy Governance Dashboard"
+              : "Enterprise HR Policy & Employee Support Assistant"}
+          </h1>
+          <p className="hero-subtitle">
+            {isHR
+              ? "Manage official UCC policy documents, review and resolve employee escalation tickets, and curate reusable knowledge for automated company-wide guidance."
+              : "Search verified company policies, leave entitlements, telecommuting guidelines, and expense reimbursement protocols with instant grounded citations."}
+          </p>
+
+          <div className="hero-stats-row">
+            {isHR ? (
+              <>
+                <div className="stat-chip">
+                  <span>Active Policies:</span>
+                  <strong>{activeCount} / {documents.length}</strong>
+                </div>
+                <div className="stat-chip">
+                  <span>Pending Requests:</span>
+                  <strong>{pendingCount}</strong>
+                </div>
+                <div className="stat-chip">
+                  <span>Reusable Knowledge:</span>
+                  <strong>{approvedKnowledgeCount} Items</strong>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="stat-chip">
+                  <span>My Active Requests:</span>
+                  <strong>{hrRequests.length} Submitted</strong>
+                </div>
+                <div className="stat-chip">
+                  <span>Policy RAG Status:</span>
+                  <strong>Online & Grounded</strong>
+                </div>
+                <div className="stat-chip">
+                  <span>Retrieval Engine:</span>
+                  <strong>Sub-3s Optimized</strong>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* 4. MAIN WORKSPACE CONTENT */}
+      <main className="ucc-main-content">
 
       {/* HR-ONLY: DOCUMENT MANAGEMENT SECTION */}
       {isHR && (
-        <section className="section doc-section">
-          <div className="section-title-row">
+        <section className="ucc-card doc-section">
+          <div className="ucc-card-header">
             <h2>
               📚 Document Management ({activeCount} active / {documents.length} total)
             </h2>
@@ -569,8 +673,8 @@ function App() {
 
       {/* HR-ONLY: EMPLOYEE REQUEST QUEUE */}
       {isHR && (
-        <section className="section hr-queue-section">
-          <div className="section-title-row">
+        <section className="ucc-card hr-queue-section">
+          <div className="ucc-card-header">
             <h2>
               📥 Employee HR Requests Queue ({pendingCount} pending / {hrRequests.length} total)
             </h2>
@@ -717,7 +821,7 @@ function App() {
 
                   <button
                     type="submit"
-                    className="btn-primary"
+                    className="btn-ucc-primary"
                     disabled={respondingToTicket}
                   >
                     {respondingToTicket ? "Saving..." : "Submit Response ✅"}
@@ -731,8 +835,8 @@ function App() {
 
       {/* HR-ONLY: REUSABLE KNOWLEDGE BASE SECTION */}
       {isHR && (
-        <section className="section hr-knowledge-section">
-          <div className="section-title-row">
+        <section className="ucc-card hr-knowledge-section">
+          <div className="ucc-card-header">
             <h2>
               📖 Reusable HR Knowledge Base ({hrKnowledgeList.filter((k) => k.status === "approved").length} approved / {hrKnowledgeList.length} total)
             </h2>
@@ -800,10 +904,12 @@ function App() {
       )}
 
       {/* CHAT SECTION (AVAILABLE TO BOTH EMPLOYEE & HR) */}
-      <section className="section chat-section">
+      <section className="ucc-card chat-section">
         <h2>💬 Ask HR Policy Questions</h2>
 
+        <div className="chat-prompt-box">
         <textarea
+          className="ucc-textarea"
           placeholder="Ask anything about company HR policies (e.g. leave eligibility, reimbursement limits, flexible work)..."
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
@@ -815,15 +921,17 @@ function App() {
           }}
         />
 
-        <div className="button-group">
+        </div>
+
+        <div className="chat-button-group">
           <button
-            className="btn-primary"
+            className="btn-ucc-primary"
             onClick={askQuestion}
             disabled={loading}
           >
             {loading ? "Thinking..." : "Ask Question"}
           </button>
-          <button className="btn-secondary" onClick={newChat}>
+          <button className="btn-ucc-secondary" onClick={newChat}>
             New Chat / Reset Memory
           </button>
         </div>
@@ -934,7 +1042,7 @@ function App() {
 
       {/* EMPLOYEE-ONLY: MY HR REQUESTS HISTORY */}
       {user.role === "Employee" && (
-        <section className="section my-requests-section">
+        <section className="ucc-card my-requests-section">
           <h2>📋 My HR Requests ({hrRequests.length})</h2>
 
           {hrRequests.length === 0 ? (
@@ -988,6 +1096,19 @@ function App() {
           )}
         </section>
       )}
+      </main>
+
+      {/* 5. CORPORATE FOOTER */}
+      <footer className="ucc-corporate-footer">
+        <div className="footer-inner">
+          <div className="footer-copy">
+            <span>© {new Date().getFullYear()} UCC Environmental. All rights reserved.</span>
+          </div>
+          <div className="footer-confidential">
+            <span>Confidential • Internal Human Resources & AI Operations Portal</span>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }

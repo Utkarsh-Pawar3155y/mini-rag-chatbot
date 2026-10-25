@@ -81,7 +81,22 @@ HR_TERM_SYNONYMS = {
     "day": ["days", "working", "per", "year"],
     "days": ["day", "working", "per", "year"],
     "year": ["annual", "yearly", "per", "cycle"],
-    "annual": ["year", "yearly", "per", "cycle"]
+    "annual": ["year", "yearly", "per", "cycle"],
+    "combined": ["computation", "included", "intervening", "prefix", "suffix", "suffixed", "prefixed", "weekly-off", "weekly-offs", "holiday", "holidays"],
+    "combination": ["computation", "included", "intervening", "prefix", "suffix", "holiday", "holidays"],
+    "holiday": ["holidays", "weekly-off", "weekly-offs", "intervening", "computation", "public"],
+    "holidays": ["holiday", "weekly-off", "weekly-offs", "intervening", "computation", "public"],
+    "public": ["holidays", "holiday", "weekly-off", "weekly-offs"],
+    "broadband": ["internet", "bandwidth", "connectivity", "wi-fi", "wifi", "bill", "proof", "claim", "digital", "hrms"],
+    "documents": ["proof", "bill", "receipt", "voucher", "statement", "invoice", "payment"],
+    "document": ["proof", "bill", "receipt", "voucher", "statement", "invoice", "payment"],
+    "proof": ["bill", "receipt", "invoice", "document", "documents", "payment"],
+    "bill": ["receipt", "proof", "invoice", "statement", "document", "documents", "payment"],
+    "resignation": ["resign", "resigns", "separation", "notice", "period", "settlement", "relieved", "final"],
+    "resign": ["resignation", "resigns", "separation", "notice", "period", "settlement"],
+    "resigns": ["resignation", "resign", "separation", "notice", "period", "settlement"],
+    "separation": ["resignation", "resign", "resigns", "settlement", "exit"],
+    "notice": ["resignation", "resign", "period", "separation", "el"]
 }
 
 
@@ -433,9 +448,9 @@ QUERY_SUBJECT_WORDS = {
     "paternity": ["paternity", "childbirth", "male employee"],
     "marriage": ["marriage", "wedding"],
     "bereavement": ["bereavement", "death", "funeral"],
-    "bandwidth": ["bandwidth", "15 mbps", "mbps", "wired"],
-    "internet": ["internet", "broadband", "connectivity", "wi-fi", "wifi", "data charges", "telecom"],
-    "broadband": ["internet", "broadband", "connectivity", "wi-fi", "wifi", "data charges", "telecom"],
+    "bandwidth": ["bandwidth", "15 mbps", "mbps", "wired", "internet", "broadband", "connectivity"],
+    "internet": ["internet", "broadband", "connectivity", "bandwidth", "wi-fi", "wifi", "data charges", "telecom"],
+    "broadband": ["internet", "broadband", "connectivity", "bandwidth", "wi-fi", "wifi", "data charges", "telecom"],
     "pet": ["pet", "pets", "cat", "cats", "dog", "dogs", "animal", "fauna", "xenomorph"],
     "pets": ["pet", "pets", "cat", "cats", "dog", "dogs", "animal", "fauna", "xenomorph"],
     "cats": ["pet", "pets", "cat", "cats", "dog", "dogs"],

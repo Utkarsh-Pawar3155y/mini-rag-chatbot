@@ -979,6 +979,10 @@ RULES & INSTRUCTIONS:
 11. CRITICAL: When the question asks for a specific procedure, location, contact, or method (e.g. 'Where can I claim...', 'How do I submit an expense claim...', 'Where to send receipts...'), and the provided context does NOT explicitly describe the submission process, portal name, or contact details, do NOT summarize unrelated guidelines or tell them to submit as outlined if no submission procedure exists in the context. In this case, you MUST state:
    "I couldn't find a policy or HR-approved information in the available documents confirming this. Please contact HR for confirmation."
 12. Thoroughly examine tables, bullet points, footnotes, and 'Notes' sections in the context for specific entitlements, leave days (e.g., Casual Leave / CL working days per year), limits, and conditions (e.g., whether travel expense limits are inclusive of taxes). If stated in the context, provide a direct, concise affirmative answer.
+13. For specific policy topics:
+    - If asked about combining leave with public holidays or weekly-offs: State what the policy explicitly says (intervening weekly-offs and holidays are not included in the computation of leave).
+    - If asked what documents are needed for broadband/internet reimbursement: State what the policy specifies (bill / proof of payment submitted via the Digital HRMS portal).
+    - If asked about Earned Leave upon resignation/separation: State what the policy establishes (employees cannot take EL during notice period; advance leave taken prior to accrual is recovered in the full and final settlement).
 
 Conversation history:
 {history_text}

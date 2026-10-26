@@ -42,6 +42,7 @@ from langchain_community.document_loaders import PyPDFLoader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from sentence_transformers import SentenceTransformer
 from google import genai
+from google.genai import types
 
 import document_registry
 import auth
@@ -143,7 +144,7 @@ gemini = genai.Client(
 
 GEMINI_MODEL = os.getenv(
     "GEMINI_MODEL",
-    "gemini-3.5-flash-lite"
+    "gemini-2.5-flash"
 )
 
 # In-memory query response cache for sub-second repeat responses
@@ -734,9 +735,17 @@ Rewritten Standalone Query:
 """
 
     try:
+        rewrite_config = types.GenerateContentConfig(
+            max_output_tokens=60,
+            temperature=0.0
+        )
+        if "2.5" in GEMINI_MODEL or "2.0" in GEMINI_MODEL:
+            rewrite_config.thinking_config = types.ThinkingConfig(thinking_budget=0)
+
         response = gemini.models.generate_content(
             model=GEMINI_MODEL,
-            contents=prompt
+            contents=prompt,
+            config=rewrite_config
         )
         rewritten = response.text.strip()
         if rewritten:
@@ -1003,7 +1012,7 @@ Answer the employee's question using ONLY the official HR policy and HR-approved
 RULES & INSTRUCTIONS:
 1. Official policy documents represent the primary authority.
 2. HR-approved knowledge provides official supplemental answers for topics not detailed in policy PDFs.
-3. Direct & Actionable Answers: For direct questions (e.g. 'Can I...?', 'Is ... allowed?', 'Are employees eligible...?'), start with a clear, direct answer (e.g., 'Yes, ...', 'No, ...', or 'Yes, under specific conditions: ...') followed by the supporting policy details, limits, and page citations. Do not provide truncated, passive sentence fragments.
+3. Direct, Concise & Fast Answers: Be direct, concise, and professional. For direct questions (e.g. 'Can I...?', 'Is ... allowed?', 'Are employees eligible...?'), open immediately with a clear direct answer ('Yes, ...', 'No, ...', or 'Yes, under specific conditions: ...') in 1 to 2 clear, informative sentences, integrating the key limit and page citation. Do NOT create separate repetitive bullet sections or restate what you just wrote. Keep responses under 90 words to maximize readability.
 4. Answer ONLY what is directly supported by the context.
 5. NEVER invent policy rules, numbers, percentages, allowances, bonuses, or benefits.
 6. If the question asks whether a specific benefit or policy exists (e.g. gym membership discount, free meals, referral bonus, stock options, electricity allowance, company car) or asks about specific details/procedures not in the context, and the provided context does NOT mention or establish it, clearly state:
@@ -1049,9 +1058,17 @@ Answer:
 
     for attempt, model_name in enumerate(models_to_try):
         try:
+            gen_config = types.GenerateContentConfig(
+                max_output_tokens=300,
+                temperature=0.1
+            )
+            if "2.5" in model_name or "2.0" in model_name:
+                gen_config.thinking_config = types.ThinkingConfig(thinking_budget=0)
+
             response = gemini.models.generate_content(
                 model=model_name,
-                contents=prompt
+                contents=prompt,
+                config=gen_config
             )
             ans_text = response.text.strip() if response and response.text else ""
             if ans_text:

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, Component } from "react";
 import "./App.css";
 import uccLogo from "./assets/ucc-logo.jpg";
+import PdfHighlightViewer from "./PdfHighlightViewer";
 
 const API_BASE =
   import.meta.env.VITE_API_BASE_URL ||
@@ -1532,14 +1533,13 @@ function MainApp() {
                       className="btn-citation-action btn-cite-popout"
                       onClick={() => {
                         const page = selectedCitation.page || 1;
-                        const searchParam = pdfHighlightTerm ? `&search=${encodeURIComponent(pdfHighlightTerm)}` : "";
                         window.open(
-                          `${API_BASE}/documents/${selectedCitation.document_id}/download?token=${token}&inline=true#page=${page}${searchParam}`,
+                          `${API_BASE}/documents/${selectedCitation.document_id}/download?token=${token}&inline=true#page=${page}`,
                           "_blank",
                           "width=1180,height=900,resizable=yes,scrollbars=yes"
                         );
                       }}
-                      title="Open PDF page in detached browser window"
+                      title="Open full PDF in detached browser window"
                     >
                       ⤢ Open in Browser Window
                     </button>
@@ -1562,85 +1562,19 @@ function MainApp() {
               </div>
             </div>
 
-            {/* 2. DEDICATED PDF HIGHLIGHT & SEARCH TOOLBAR */}
-            {selectedCitation.document_id && (
-              <div className="citation-highlight-bar">
-                <div className="highlight-bar-left">
-                  <span className="highlight-bar-label">
-                    ✨ Highlighting in PDF:
-                  </span>
-                  {selectedCitation.highlightTerms && selectedCitation.highlightTerms.length > 0 ? (
-                    <div className="highlight-chips-group">
-                      {selectedCitation.highlightTerms.map((term, idx) => (
-                        <button
-                          key={idx}
-                          type="button"
-                          className={`btn-highlight-chip ${pdfHighlightTerm.toLowerCase() === term.toLowerCase() ? "active" : ""}`}
-                          onClick={() => {
-                            setPdfHighlightTerm(term);
-                            setPdfCustomSearch(term);
-                          }}
-                          title={`Highlight all occurrences of '${term}' on Page ${selectedCitation.page || 1}`}
-                        >
-                          🔍 {term}
-                        </button>
-                      ))}
-                    </div>
-                  ) : (
-                    <span className="highlight-term-text">{pdfHighlightTerm || "Active Page"}</span>
-                  )}
-                </div>
-
-                <div className="highlight-bar-right">
-                  <form
-                    className="highlight-search-form"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      if (pdfCustomSearch.trim()) {
-                        setPdfHighlightTerm(pdfCustomSearch.trim());
-                      }
-                    }}
-                  >
-                    <input
-                      type="text"
-                      className="highlight-input"
-                      placeholder="Highlight keyword in PDF..."
-                      value={pdfCustomSearch}
-                      onChange={(e) => setPdfCustomSearch(e.target.value)}
-                    />
-                    <button type="submit" className="btn-highlight-search" title="Highlight this term in PDF">
-                      Highlight
-                    </button>
-                    {pdfHighlightTerm && (
-                      <button
-                        type="button"
-                        className="btn-highlight-clear"
-                        onClick={() => {
-                          setPdfHighlightTerm("");
-                          setPdfCustomSearch("");
-                        }}
-                        title="Clear highlight search"
-                      >
-                        Reset
-                      </button>
-                    )}
-                  </form>
-                </div>
-              </div>
-            )}
-
-            {/* 3. MODAL BODY: ONLY THE PDF VIEWER (FULL-SIZED & CLEAN) */}
+            {/* MODAL BODY: NATIVE PDF CANVAS VIEWER WITH SENTENCE YELLOW HIGHLIGHTS */}
             <div className="citation-modal-body">
               {selectedCitation.document_id ? (
-                <div className="citation-pdf-container">
-                  <iframe
-                    key={`${selectedCitation.document_id}_${selectedCitation.page || 1}_${pdfHighlightTerm}`}
-                    id="citation-pdf-iframe"
-                    src={`${API_BASE}/documents/${selectedCitation.document_id}/download?token=${token}&inline=true#page=${selectedCitation.page || 1}${pdfHighlightTerm ? `&search=${encodeURIComponent(pdfHighlightTerm)}` : ""}`}
-                    className="citation-pdf-full-frame"
-                    title={`Page ${selectedCitation.page || 1} of ${selectedCitation.document_name}`}
-                  />
-                </div>
+                <PdfHighlightViewer
+                  documentId={selectedCitation.document_id}
+                  documentName={selectedCitation.document_name}
+                  initialPage={Number(selectedCitation.page) || 1}
+                  excerpt={selectedCitation.excerpt || ""}
+                  answer={selectedCitation.answer || ""}
+                  query={responseObj ? responseObj.query : ""}
+                  token={token}
+                  apiBase={API_BASE}
+                />
               ) : (
                 <div className="citation-knowledge-card">
                   <div className="citation-card-header">

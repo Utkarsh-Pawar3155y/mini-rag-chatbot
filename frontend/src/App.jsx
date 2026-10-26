@@ -50,50 +50,66 @@ class ErrorBoundary extends Component {
   }
 }
 
+function extractPdfHighlightTerms(excerpt, answer, query) {
+  const stopWords = new Set([
+    "this", "that", "with", "from", "have", "been", "were", "they", "will", "would",
+    "their", "about", "which", "official", "policy", "document", "based", "according",
+    "employee", "employees", "please", "refer", "pages", "page", "what", "when", "where",
+    "which", "who", "whom", "why", "how", "does", "also", "into", "than", "then",
+    "them", "some", "such", "only", "other", "should", "could", "must", "these", "those"
+  ]);
+
+  const textToScan = `${query || ""} ${answer || ""}`.toLowerCase();
+  const excerptLower = (excerpt || "").toLowerCase();
+
+  // Known multi-word domain phrases for high-precision PDF search
+  const domainPhrases = [
+    "standing advance",
+    "internet reimbursement",
+    "telephone expense",
+    "earned leave",
+    "sick leave",
+    "casual leave",
+    "marriage leave",
+    "bereavement leave",
+    "paternity leave",
+    "maternity leave",
+    "carry forward",
+    "core working hours",
+    "flexible work",
+    "telecommuting agreement",
+    "expense statement",
+    "broadband connection",
+    "notice period",
+    "marriage card"
+  ];
+
+  const matchedPhrases = domainPhrases.filter(
+    (p) => (textToScan.includes(p) || excerptLower.includes(p)) && excerptLower.includes(p)
+  );
+
+  // Extract individual keywords that appear in both textToScan and the actual page excerpt
+  const words = textToScan
+    .replace(/[^\w\s]/g, " ")
+    .split(/\s+/)
+    .filter((w) => w.length >= 4 || /^\d+$/.test(w))
+    .filter((w) => !stopWords.has(w));
+
+  const matchedWords = words.filter((w) => excerptLower.includes(w));
+
+  const allTerms = Array.from(new Set([...matchedPhrases, ...matchedWords]));
+  return allTerms.slice(0, 6);
+}
+
 function renderHighlightedExcerpt(excerpt, answer) {
   if (!excerpt) {
     return (
       <p className="excerpt-text">
-        <em>Referenced from official policy document. Click 'Open in New Window' to view the full PDF page.</em>
+        <em>Referenced from official policy document.</em>
       </p>
     );
   }
-
-  const words = (answer || "")
-    .toLowerCase()
-    .replace(/[^\w\s]/g, " ")
-    .split(/\s+/)
-    .filter((w) => w.length >= 4 || /^\d+$/.test(w));
-
-  const stopWords = new Set([
-    "this", "that", "with", "from", "have", "been", "were", "they", "will", "would",
-    "their", "about", "which", "official", "policy", "document", "based", "according",
-    "employee", "employees", "please", "refer", "pages", "page"
-  ]);
-
-  const keyTerms = Array.from(new Set(words.filter((w) => !stopWords.has(w))));
-
-  if (keyTerms.length === 0) {
-    return <p className="excerpt-text">{excerpt}</p>;
-  }
-
-  const escapedTerms = keyTerms.map((k) => k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
-  const regex = new RegExp(`(\\b(?:${escapedTerms.join("|")})\\b)`, "gi");
-  const parts = excerpt.split(regex);
-
-  return (
-    <p className="excerpt-text">
-      {parts.map((part, i) =>
-        regex.test(part) ? (
-          <mark key={i} className="pdf-text-highlight">
-            {part}
-          </mark>
-        ) : (
-          part
-        )
-      )}
-    </p>
-  );
+  return <p className="excerpt-text">{excerpt}</p>;
 }
 
 function MainApp() {
@@ -152,6 +168,8 @@ function MainApp() {
 
   // Citation Viewer Modal state
   const [selectedCitation, setSelectedCitation] = useState(null);
+  const [pdfHighlightTerm, setPdfHighlightTerm] = useState("");
+  const [pdfCustomSearch, setPdfCustomSearch] = useState("");
 
   const authHeaders = {
     Authorization: `Bearer ${token}`,
@@ -567,10 +585,19 @@ function MainApp() {
       const match = docList.find((d) => d.document_name === citation.document_name);
       if (match) docId = match.document_id;
     }
+    const terms = extractPdfHighlightTerms(
+      citation.excerpt,
+      responseObj ? responseObj.answer : "",
+      responseObj ? responseObj.query : ""
+    );
+    const defaultHighlight = terms.length > 0 ? terms[0] : "";
+    setPdfHighlightTerm(defaultHighlight);
+    setPdfCustomSearch(defaultHighlight);
     setSelectedCitation({
       ...citation,
       document_id: docId,
       answer: responseObj ? responseObj.answer : "",
+      highlightTerms: terms,
     });
   };
 
@@ -1471,6 +1498,7 @@ function MainApp() {
             className="cortex-modal-box citation-viewer-modal"
             onClick={(e) => e.stopPropagation()}
           >
+            {/* 1. MODAL HEADER */}
             <div className="citation-modal-header">
               <div className="citation-header-left">
                 <div className="citation-title-row">
@@ -1492,7 +1520,7 @@ function MainApp() {
                   <span className="citation-tag tag-verified">
                     {selectedCitation.type === "hr_knowledge"
                       ? "👤 HR Approved Knowledge"
-                      : "🛡️ Grounded Policy Source"}
+                      : "🛡️ Grounded Policy Document"}
                   </span>
                 </div>
               </div>
@@ -1502,13 +1530,15 @@ function MainApp() {
                   <>
                     <button
                       className="btn-citation-action btn-cite-popout"
-                      onClick={() =>
+                      onClick={() => {
+                        const page = selectedCitation.page || 1;
+                        const searchParam = pdfHighlightTerm ? `&search=${encodeURIComponent(pdfHighlightTerm)}` : "";
                         window.open(
-                          `${API_BASE}/documents/${selectedCitation.document_id}/download?token=${token}&inline=true#page=${selectedCitation.page || 1}`,
+                          `${API_BASE}/documents/${selectedCitation.document_id}/download?token=${token}&inline=true#page=${page}${searchParam}`,
                           "_blank",
-                          "width=1100,height=850,resizable=yes,scrollbars=yes"
-                        )
-                      }
+                          "width=1180,height=900,resizable=yes,scrollbars=yes"
+                        );
+                      }}
                       title="Open PDF page in detached browser window"
                     >
                       ⤢ Open in Browser Window
@@ -1532,57 +1562,95 @@ function MainApp() {
               </div>
             </div>
 
-            <div className={`citation-modal-body ${selectedCitation.document_id ? "has-pdf-view" : "text-only"}`}>
-              {/* PANEL 1: HIGHLIGHTED ANSWER & VERIFIED PAGE PASSAGE */}
-              <div className="citation-passage-panel">
-                <div className="citation-card answer-card">
-                  <div className="citation-card-header">
-                    <span className="indicator-dot dot-answer"></span>
-                    <strong>Grounded Answer from System:</strong>
-                  </div>
-                  <p className="citation-answer-content">
-                    {selectedCitation.answer || "Answer derived from verified company policy context."}
-                  </p>
+            {/* 2. DEDICATED PDF HIGHLIGHT & SEARCH TOOLBAR */}
+            {selectedCitation.document_id && (
+              <div className="citation-highlight-bar">
+                <div className="highlight-bar-left">
+                  <span className="highlight-bar-label">
+                    ✨ Highlighting in PDF:
+                  </span>
+                  {selectedCitation.highlightTerms && selectedCitation.highlightTerms.length > 0 ? (
+                    <div className="highlight-chips-group">
+                      {selectedCitation.highlightTerms.map((term, idx) => (
+                        <button
+                          key={idx}
+                          type="button"
+                          className={`btn-highlight-chip ${pdfHighlightTerm.toLowerCase() === term.toLowerCase() ? "active" : ""}`}
+                          onClick={() => {
+                            setPdfHighlightTerm(term);
+                            setPdfCustomSearch(term);
+                          }}
+                          title={`Highlight all occurrences of '${term}' on Page ${selectedCitation.page || 1}`}
+                        >
+                          🔍 {term}
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <span className="highlight-term-text">{pdfHighlightTerm || "Active Page"}</span>
+                  )}
                 </div>
 
-                <div className="citation-card passage-card">
-                  <div className="citation-card-header">
-                    <span className="indicator-dot dot-source"></span>
-                    <strong>
-                      {selectedCitation.type === "hr_knowledge"
-                        ? "Official Approved HR Knowledge:"
-                        : `Verified Source Text from Page ${selectedCitation.page || 1}:`}
-                    </strong>
-                  </div>
-                  <div className="citation-highlight-scrollbox">
-                    {renderHighlightedExcerpt(selectedCitation.excerpt, selectedCitation.answer)}
-                  </div>
-                  <div className="citation-passage-tip">
-                    <span>✨ <strong>Yellow highlight:</strong> Key terms and evidence directly corroborating the answer.</span>
-                  </div>
+                <div className="highlight-bar-right">
+                  <form
+                    className="highlight-search-form"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (pdfCustomSearch.trim()) {
+                        setPdfHighlightTerm(pdfCustomSearch.trim());
+                      }
+                    }}
+                  >
+                    <input
+                      type="text"
+                      className="highlight-input"
+                      placeholder="Highlight keyword in PDF..."
+                      value={pdfCustomSearch}
+                      onChange={(e) => setPdfCustomSearch(e.target.value)}
+                    />
+                    <button type="submit" className="btn-highlight-search" title="Highlight this term in PDF">
+                      Highlight
+                    </button>
+                    {pdfHighlightTerm && (
+                      <button
+                        type="button"
+                        className="btn-highlight-clear"
+                        onClick={() => {
+                          setPdfHighlightTerm("");
+                          setPdfCustomSearch("");
+                        }}
+                        title="Clear highlight search"
+                      >
+                        Reset
+                      </button>
+                    )}
+                  </form>
                 </div>
               </div>
+            )}
 
-              {/* PANEL 2: LIVE EMBEDDED PDF VIEWER (JUMPED TO THAT PAGE) */}
-              {selectedCitation.document_id && (
-                <div className="citation-pdf-panel">
-                  <div className="citation-pdf-top">
-                    <span>📄 <strong>Live PDF Page {selectedCitation.page || 1}</strong></span>
-                    <a
-                      href={`${API_BASE}/documents/${selectedCitation.document_id}/download?token=${token}&inline=true#page=${selectedCitation.page || 1}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="link-direct-page"
-                    >
-                      Open direct link ↗
-                    </a>
-                  </div>
+            {/* 3. MODAL BODY: ONLY THE PDF VIEWER (FULL-SIZED & CLEAN) */}
+            <div className="citation-modal-body">
+              {selectedCitation.document_id ? (
+                <div className="citation-pdf-container">
                   <iframe
+                    key={`${selectedCitation.document_id}_${selectedCitation.page || 1}_${pdfHighlightTerm}`}
                     id="citation-pdf-iframe"
-                    src={`${API_BASE}/documents/${selectedCitation.document_id}/download?token=${token}&inline=true#page=${selectedCitation.page || 1}`}
-                    className="citation-pdf-frame"
+                    src={`${API_BASE}/documents/${selectedCitation.document_id}/download?token=${token}&inline=true#page=${selectedCitation.page || 1}${pdfHighlightTerm ? `&search=${encodeURIComponent(pdfHighlightTerm)}` : ""}`}
+                    className="citation-pdf-full-frame"
                     title={`Page ${selectedCitation.page || 1} of ${selectedCitation.document_name}`}
                   />
+                </div>
+              ) : (
+                <div className="citation-knowledge-card">
+                  <div className="citation-card-header">
+                    <span className="citation-header-icon">👤</span>
+                    <strong>{selectedCitation.title || "HR Approved Knowledge"}</strong>
+                  </div>
+                  <h4 className="citation-knowledge-q">{selectedCitation.question}</h4>
+                  <p className="citation-knowledge-ans">
+                    {selectedCitation.excerpt || selectedCitation.answer || "Official answer approved by HR."}
+                  </p>
                 </div>
               )}
             </div>

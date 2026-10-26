@@ -581,10 +581,10 @@ async def upload_pdf(
     loader = PyPDFLoader(local_parse_path)
     documents = loader.load()
 
-    # Split into chunks (chunk_size=300, chunk_overlap=50)
+    # Split into chunks (chunk_size=700, chunk_overlap=120 to keep entire policy clauses intact)
     splitter = RecursiveCharacterTextSplitter(
-        chunk_size=300,
-        chunk_overlap=50
+        chunk_size=700,
+        chunk_overlap=120
     )
     chunks = splitter.split_documents(documents)
 

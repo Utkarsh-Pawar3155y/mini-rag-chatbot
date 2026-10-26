@@ -523,9 +523,14 @@ def check_subject_alignment(query: str, text: str) -> bool:
 
     # 2. Reverse check: Distinctive specialty subjects in the chunk (e.g. gym, pet, submarine, bereavement)
     # must NOT cross-contaminate unrelated queries unless the user asked about them!
+    # Exception: If the chunk has substantive overlap with the user's actual query (>= 2 substantive terms,
+    # such as when adjacent section headers get caught due to chunk boundaries), do NOT discard it!
     for topic, topic_terms in SPECIALTY_SUBJECTS.items():
         if any(term in text_words for term in topic_terms):
             if not any(term in raw_q_words for term in topic_terms):
+                substantive_matches = set(extract_substantive_tokens(query)) & text_words
+                if len(substantive_matches) >= 2:
+                    continue
                 return False
 
     return True

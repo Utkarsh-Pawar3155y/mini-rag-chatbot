@@ -9,8 +9,8 @@ print(f"Total Pages Loaded: {len(documents)}")
 
 # Create the text splitter
 text_splitter = RecursiveCharacterTextSplitter(
-    chunk_size=300,
-    chunk_overlap=50
+    chunk_size=700,
+    chunk_overlap=120
 )
 
 # Split the pages into chunks

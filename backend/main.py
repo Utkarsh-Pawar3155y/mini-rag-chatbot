@@ -200,6 +200,12 @@ class LoginRequest(BaseModel):
     password: str
 
 
+class EmployeeSignupRequest(BaseModel):
+    employee_id: str
+    name: str
+    password: str
+
+
 class ChatRequest(BaseModel):
     question: str
 
@@ -336,21 +342,40 @@ def home():
 # AUTHENTICATION ENDPOINTS
 # ============================================================
 
-@app.post("/login")
-def login(request: LoginRequest):
-    """Authenticates a user and returns a signed JWT access token."""
-    user = auth.get_user_by_username(request.username)
-    if not user or not auth.verify_password(request.password, user["hashed_password"]):
+@app.post("/signup")
+@app.post("/register")
+def signup_employee(request: EmployeeSignupRequest):
+    """Registers a new permanent employee with Employee-ID, Name, and Password. Role is automatically 'Employee'."""
+    clean_emp = request.employee_id.strip().upper()
+    clean_name = request.name.strip()
+    pwd = request.password
+
+    if not clean_emp or len(clean_emp) < 2:
+        raise HTTPException(status_code=400, detail="Employee ID must be at least 2 characters.")
+    if not clean_name or len(clean_name) < 2:
+        raise HTTPException(status_code=400, detail="Name must be at least 2 characters.")
+    if not pwd or len(pwd) < 4:
+        raise HTTPException(status_code=400, detail="Password must be at least 4 characters.")
+
+    existing = auth.get_user_by_identifier(clean_emp)
+    if existing:
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid username or password",
-            headers={"WWW-Authenticate": "Bearer"},
+            status_code=400,
+            detail=f"Employee ID '{clean_emp}' is already registered. Please sign in."
         )
+
+    user = auth.create_employee_user(
+        employee_id=clean_emp,
+        name=clean_name,
+        password=pwd
+    )
 
     token = auth.create_access_token(
         data={
             "sub": user["id"],
             "username": user["username"],
+            "employee_id": user["employee_id"],
+            "name": user["name"],
             "role": user["role"]
         }
     )
@@ -361,6 +386,46 @@ def login(request: LoginRequest):
         "user": {
             "id": user["id"],
             "username": user["username"],
+            "employee_id": user["employee_id"],
+            "name": user["name"],
+            "full_name": user["full_name"],
+            "role": user["role"],
+            "created_at": user["created_at"]
+        }
+    }
+
+
+@app.post("/login")
+def login(request: LoginRequest):
+    """Authenticates an employee (via Employee-ID) or HR (via Email) and returns a signed JWT access token."""
+    identifier = request.username.strip()
+    user = auth.get_user_by_identifier(identifier)
+    if not user or not auth.verify_password(request.password, user["hashed_password"]):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid Employee ID (or HR email) or password",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    token = auth.create_access_token(
+        data={
+            "sub": user["id"],
+            "username": user["username"],
+            "employee_id": user.get("employee_id") or user["username"],
+            "name": user.get("full_name") or user["username"],
+            "role": user["role"]
+        }
+    )
+
+    return {
+        "access_token": token,
+        "token_type": "bearer",
+        "user": {
+            "id": user["id"],
+            "username": user["username"],
+            "employee_id": user.get("employee_id") or user["username"],
+            "name": user.get("full_name") or user["username"],
+            "full_name": user.get("full_name") or user["username"],
             "role": user["role"],
             "created_at": user["created_at"]
         }

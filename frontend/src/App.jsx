@@ -127,11 +127,23 @@ function MainApp() {
     }
   });
 
-  // Login form state
-  const [loginUsername, setLoginUsername] = useState("");
-  const [loginPassword, setLoginPassword] = useState("");
-  const [loginError, setLoginError] = useState("");
-  const [loggingIn, setLoggingIn] = useState(false);
+  // Login & Portal form state
+  const [authPortal, setAuthPortal] = useState("employee"); // "employee" | "hr"
+  const [authMode, setAuthMode] = useState("login"); // "login" | "signup"
+
+  // Employee Sign In / Sign Up fields (No email for employee!)
+  const [employeeId, setEmployeeId] = useState("");
+  const [employeeName, setEmployeeName] = useState("");
+  const [employeePassword, setEmployeePassword] = useState("");
+
+  // HR Login fields (Corporate Email)
+  const [hrEmail, setHrEmail] = useState("");
+  const [hrPassword, setHrPassword] = useState("");
+
+  // Status & error state
+  const [authError, setAuthError] = useState("");
+  const [authSuccessMsg, setAuthSuccessMsg] = useState("");
+  const [authSubmitting, setAuthSubmitting] = useState(false);
 
   // Main app state
   const [documents, setDocuments] = useState([]);
@@ -191,9 +203,10 @@ function MainApp() {
     setActiveTab("chat");
   };
 
-  const executeLogin = async (username, password) => {
-    setLoginError("");
-    setLoggingIn(true);
+  const executeLogin = async (identifier, password) => {
+    setAuthError("");
+    setAuthSuccessMsg("");
+    setAuthSubmitting(true);
 
     try {
       const res = await fetch(`${API_BASE}/login`, {
@@ -202,7 +215,7 @@ function MainApp() {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          username: username.trim(),
+          username: identifier.trim(),
           password: password,
         }),
       });
@@ -213,8 +226,10 @@ function MainApp() {
         setUser(data.user);
         localStorage.setItem("token", data.access_token);
         localStorage.setItem("user", JSON.stringify(data.user));
-        setLoginUsername("");
-        setLoginPassword("");
+        setEmployeeId("");
+        setEmployeePassword("");
+        setHrEmail("");
+        setHrPassword("");
       } else {
         let msg = "Authentication failed. Please verify credentials.";
         if (typeof data.detail === "string") {
@@ -222,25 +237,112 @@ function MainApp() {
         } else if (Array.isArray(data.detail) && data.detail[0]?.msg) {
           msg = data.detail[0].msg;
         }
-        setLoginError(msg);
+        setAuthError(msg);
       }
     } catch (error) {
       console.error("Login request error:", error);
-      setLoginError("Could not reach backend service. Please try again shortly.");
+      setAuthError("Could not reach backend service. Please try again shortly.");
     } finally {
-      setLoggingIn(false);
+      setAuthSubmitting(false);
     }
   };
 
-  const handleLogin = async (e) => {
+  const handleEmployeeLogin = async (e) => {
     if (e) e.preventDefault();
-    await executeLogin(loginUsername, loginPassword);
+    if (!employeeId.trim()) {
+      setAuthError("Please enter your Employee ID (e.g. EMP-001).");
+      return;
+    }
+    if (!employeePassword) {
+      setAuthError("Please enter your password.");
+      return;
+    }
+    await executeLogin(employeeId.trim(), employeePassword);
   };
 
-  const quickLogin = async (username, password) => {
-    setLoginUsername(username);
-    setLoginPassword(password);
-    await executeLogin(username, password);
+  const handleEmployeeSignup = async (e) => {
+    if (e) e.preventDefault();
+    if (!employeeId.trim()) {
+      setAuthError("Please enter an Employee ID (e.g. EMP-105).");
+      return;
+    }
+    if (!employeeName.trim()) {
+      setAuthError("Please enter your full name.");
+      return;
+    }
+    if (!employeePassword || employeePassword.length < 4) {
+      setAuthError("Password must be at least 4 characters.");
+      return;
+    }
+
+    setAuthError("");
+    setAuthSuccessMsg("");
+    setAuthSubmitting(true);
+
+    try {
+      const res = await fetch(`${API_BASE}/signup`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          employee_id: employeeId.trim().toUpperCase(),
+          name: employeeName.trim(),
+          password: employeePassword,
+        }),
+      });
+
+      const data = await res.json();
+      if (res.ok) {
+        // Successfully registered! Directly authenticate and log in
+        setToken(data.access_token);
+        setUser(data.user);
+        localStorage.setItem("token", data.access_token);
+        localStorage.setItem("user", JSON.stringify(data.user));
+        setEmployeeId("");
+        setEmployeeName("");
+        setEmployeePassword("");
+      } else {
+        let msg = "Could not register employee.";
+        if (typeof data.detail === "string") {
+          msg = data.detail;
+        } else if (Array.isArray(data.detail) && data.detail[0]?.msg) {
+          msg = data.detail[0].msg;
+        }
+        setAuthError(msg);
+      }
+    } catch (error) {
+      console.error("Employee signup error:", error);
+      setAuthError("Could not reach backend service. Please try again shortly.");
+    } finally {
+      setAuthSubmitting(false);
+    }
+  };
+
+  const handleHrLogin = async (e) => {
+    if (e) e.preventDefault();
+    if (!hrEmail.trim()) {
+      setAuthError("Please enter your corporate HR email.");
+      return;
+    }
+    if (!hrPassword) {
+      setAuthError("Please enter your HR password.");
+      return;
+    }
+    await executeLogin(hrEmail.trim(), hrPassword);
+  };
+
+  const quickLogin = async (identifier, password, portal = "employee") => {
+    setAuthPortal(portal);
+    setAuthMode("login");
+    if (portal === "employee") {
+      setEmployeeId(identifier);
+      setEmployeePassword(password);
+    } else {
+      setHrEmail(identifier);
+      setHrPassword(password);
+    }
+    await executeLogin(identifier, password);
   };
 
   const fetchDocuments = async () => {
@@ -630,7 +732,7 @@ function MainApp() {
   ];
 
   // ============================================================
-  // LOGIN SCREEN (Floating Cortex-Style Canvas + UCC Brand)
+  // LOGIN & SIGN UP PORTAL (Floating Cortex-Style Canvas + UCC Brand)
   // ============================================================
   if (!token || !user) {
     return (
@@ -642,61 +744,245 @@ function MainApp() {
             </div>
             <h1 className="login-portal-title">HR Policy Intelligence Hub</h1>
             <p className="login-portal-subtitle">
-              Sign in with your corporate credentials to access verified policy Q&A and employee HR services.
+              Access verified policy Q&A, leave guidelines, and employee self-service.
             </p>
-          </div>
 
-          <form onSubmit={handleLogin} className="cortex-form">
-            <div className="cortex-input-group">
-              <label>Corporate Email / Username</label>
-              <input
-                type="text"
-                placeholder="e.g. employee@example.com"
-                value={loginUsername}
-                onChange={(e) => setLoginUsername(e.target.value)}
-                required
-              />
-            </div>
-
-            <div className="cortex-input-group">
-              <label>Password</label>
-              <input
-                type="password"
-                placeholder="Enter password"
-                value={loginPassword}
-                onChange={(e) => setLoginPassword(e.target.value)}
-                required
-              />
-            </div>
-
-            {loginError && <div className="cortex-error-alert">{String(loginError)}</div>}
-
-            <button type="submit" className="cortex-btn-primary" disabled={loggingIn}>
-              {loggingIn ? "Signing in..." : "Sign In to Portal"}
-            </button>
-          </form>
-
-          <div className="login-quick-demo-box">
-            <span className="quick-demo-label">Dev Quick Login (Test Roles):</span>
-            <div className="quick-demo-buttons">
+            {/* PORTAL SWITCHER: EMPLOYEE vs HR ADMIN */}
+            <div className="auth-portal-selector">
               <button
                 type="button"
-                className="cortex-btn-quick"
-                disabled={loggingIn}
-                onClick={() => quickLogin("employee@example.com", "employee123")}
+                className={`auth-portal-btn ${authPortal === "employee" ? "active" : ""}`}
+                onClick={() => {
+                  setAuthPortal("employee");
+                  setAuthError("");
+                  setAuthSuccessMsg("");
+                }}
               >
-                👤 Employee
+                👤 Employee Portal
               </button>
               <button
                 type="button"
-                className="cortex-btn-quick"
-                disabled={loggingIn}
-                onClick={() => quickLogin("hr@example.com", "hr123")}
+                className={`auth-portal-btn ${authPortal === "hr" ? "active" : ""}`}
+                onClick={() => {
+                  setAuthPortal("hr");
+                  setAuthError("");
+                  setAuthSuccessMsg("");
+                }}
               >
-                🛡️ HR Admin
+                🛡️ HR Admin Portal
               </button>
             </div>
           </div>
+
+          {/* EMPLOYEE PORTAL VIEW */}
+          {authPortal === "employee" && (
+            <div className="portal-content-box">
+              {/* SUB-TABS: SIGN IN vs SIGN UP */}
+              <div className="auth-mode-switch">
+                <button
+                  type="button"
+                  className={`auth-mode-pill ${authMode === "login" ? "active" : ""}`}
+                  onClick={() => {
+                    setAuthMode("login");
+                    setAuthError("");
+                    setAuthSuccessMsg("");
+                  }}
+                >
+                  Sign In
+                </button>
+                <button
+                  type="button"
+                  className={`auth-mode-pill ${authMode === "signup" ? "active" : ""}`}
+                  onClick={() => {
+                    setAuthMode("signup");
+                    setAuthError("");
+                    setAuthSuccessMsg("");
+                  }}
+                >
+                  Sign Up (New Employee)
+                </button>
+              </div>
+
+              {authMode === "login" ? (
+                /* EMPLOYEE SIGN IN FORM */
+                <form onSubmit={handleEmployeeLogin} className="cortex-form">
+                  <div className="cortex-input-group">
+                    <label>Employee ID</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. EMP-001 or EMP-101"
+                      value={employeeId}
+                      onChange={(e) => setEmployeeId(e.target.value)}
+                      autoFocus
+                      required
+                    />
+                  </div>
+
+                  <div className="cortex-input-group">
+                    <label>Password</label>
+                    <input
+                      type="password"
+                      placeholder="Enter password"
+                      value={employeePassword}
+                      onChange={(e) => setEmployeePassword(e.target.value)}
+                      required
+                    />
+                  </div>
+
+                  {authError && <div className="cortex-error-alert">{String(authError)}</div>}
+                  {authSuccessMsg && <div className="cortex-success-alert">{String(authSuccessMsg)}</div>}
+
+                  <button type="submit" className="cortex-btn-primary" disabled={authSubmitting}>
+                    {authSubmitting ? "Signing in..." : "Sign In to Employee Portal"}
+                  </button>
+
+                  <div className="auth-switch-link-wrap">
+                    <span>New employee? </span>
+                    <button
+                      type="button"
+                      className="auth-link-btn"
+                      onClick={() => {
+                        setAuthMode("signup");
+                        setAuthError("");
+                        setAuthSuccessMsg("");
+                      }}
+                    >
+                      Create account here →
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                /* EMPLOYEE SIGN UP FORM */
+                <form onSubmit={handleEmployeeSignup} className="cortex-form">
+                  <div className="cortex-input-group">
+                    <label>Employee ID</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. EMP-105"
+                      value={employeeId}
+                      onChange={(e) => setEmployeeId(e.target.value)}
+                      autoFocus
+                      required
+                    />
+                  </div>
+
+                  <div className="cortex-input-group">
+                    <label>Full Name</label>
+                    <input
+                      type="text"
+                      placeholder="e.g. Rahul Sharma"
+                      value={employeeName}
+                      onChange={(e) => setEmployeeName(e.target.value)}
+                      required
+                    />
+                  </div>
+
+                  <div className="cortex-input-group">
+                    <label>Password</label>
+                    <input
+                      type="password"
+                      placeholder="Create password (min 4 chars)"
+                      value={employeePassword}
+                      onChange={(e) => setEmployeePassword(e.target.value)}
+                      required
+                    />
+                  </div>
+
+                  {authError && <div className="cortex-error-alert">{String(authError)}</div>}
+                  {authSuccessMsg && <div className="cortex-success-alert">{String(authSuccessMsg)}</div>}
+
+                  <button type="submit" className="cortex-btn-primary" disabled={authSubmitting}>
+                    {authSubmitting ? "Registering..." : "Create Employee Account"}
+                  </button>
+
+                  <div className="auth-switch-link-wrap">
+                    <span>Already have an Employee ID? </span>
+                    <button
+                      type="button"
+                      className="auth-link-btn"
+                      onClick={() => {
+                        setAuthMode("login");
+                        setAuthError("");
+                        setAuthSuccessMsg("");
+                      }}
+                    >
+                      Sign in here →
+                    </button>
+                  </div>
+                </form>
+              )}
+
+              {/* EMPLOYEE DEMO LOGIN */}
+              <div className="login-quick-demo-box">
+                <span className="quick-demo-label">Dev Quick Login:</span>
+                <div className="quick-demo-buttons single-btn">
+                  <button
+                    type="button"
+                    className="cortex-btn-quick"
+                    disabled={authSubmitting}
+                    onClick={() => quickLogin("EMP-001", "employee123", "employee")}
+                  >
+                    👤 Employee Demo (EMP-001)
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* HR ADMIN PORTAL VIEW */}
+          {authPortal === "hr" && (
+            <div className="portal-content-box">
+              <p className="hr-portal-notice">
+                Official HR Administrator sign in. Requires corporate email authentication.
+              </p>
+
+              <form onSubmit={handleHrLogin} className="cortex-form">
+                <div className="cortex-input-group">
+                  <label>Corporate HR Email</label>
+                  <input
+                    type="email"
+                    placeholder="e.g. hr@example.com"
+                    value={hrEmail}
+                    onChange={(e) => setHrEmail(e.target.value)}
+                    autoFocus
+                    required
+                  />
+                </div>
+
+                <div className="cortex-input-group">
+                  <label>Password</label>
+                  <input
+                    type="password"
+                    placeholder="Enter HR password"
+                    value={hrPassword}
+                    onChange={(e) => setHrPassword(e.target.value)}
+                    required
+                  />
+                </div>
+
+                {authError && <div className="cortex-error-alert">{String(authError)}</div>}
+
+                <button type="submit" className="cortex-btn-primary" disabled={authSubmitting}>
+                  {authSubmitting ? "Signing in..." : "Sign In as HR Administrator"}
+                </button>
+              </form>
+
+              {/* HR DEMO LOGIN */}
+              <div className="login-quick-demo-box">
+                <span className="quick-demo-label">Dev Quick Login:</span>
+                <div className="quick-demo-buttons single-btn">
+                  <button
+                    type="button"
+                    className="cortex-btn-quick"
+                    disabled={authSubmitting}
+                    onClick={() => quickLogin("hr@example.com", "hr123", "hr")}
+                  >
+                    🛡️ HR Admin Demo (hr@example.com)
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
           <div className="login-card-footer">
             <span>© {new Date().getFullYear()} UCC Environmental • Internal HR Operations</span>
@@ -724,8 +1010,12 @@ function MainApp() {
       : typeof user === "string"
       ? user
       : "User";
-  const displayName = usernameStr.includes("@") ? usernameStr.split("@")[0] : usernameStr;
+
+  const userEmpId = user?.employee_id || (!usernameStr.includes("@") ? usernameStr : null);
+  const userFullName = user?.name || user?.full_name || (!usernameStr.includes("@") ? usernameStr : usernameStr.split("@")[0]);
+  const displayName = isHR ? (usernameStr.includes("@") ? usernameStr.split("@")[0] : usernameStr) : userFullName;
   const roleName = user?.role || (isHR ? "HR" : "Employee");
+  const avatarLetter = (displayName.charAt(0) || "U").toUpperCase();
 
   return (
     <div className="cortex-canvas">
@@ -850,11 +1140,13 @@ function MainApp() {
           <div className="sidebar-footer">
             <div className="user-profile-widget">
               <div className="user-avatar-circle">
-                {(usernameStr.charAt(0) || "U").toUpperCase()}
+                {avatarLetter}
               </div>
               <div className="user-details">
                 <span className="user-display-name">{displayName}</span>
-                <span className="user-role-tag">{isHR ? "HR Admin" : "Employee"}</span>
+                <span className="user-role-tag">
+                  {isHR ? "HR Admin" : (userEmpId ? `ID: ${userEmpId}` : "Employee")}
+                </span>
               </div>
               <button className="btn-profile-logout" onClick={handleLogout} title="Sign Out">
                 🚪
@@ -881,7 +1173,7 @@ function MainApp() {
                 🔄 Reset Chat
               </button>
               <div className={`topbar-role-badge role-${roleName.toLowerCase()}`}>
-                {isHR ? "🛡️ HR Administrator" : "👤 Employee Self-Service"}
+                {isHR ? "🛡️ HR Administrator" : `👤 ${displayName}${userEmpId ? ` • ${userEmpId}` : ""}`}
               </div>
             </div>
           </header>

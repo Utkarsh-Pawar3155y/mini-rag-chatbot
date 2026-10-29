@@ -1997,14 +1997,14 @@
 /* ------------------------------------------------------------ */
 .login-modal-window {
   width: 100%;
-  max-width: 440px;
+  max-width: 460px;
   background: #FFFFFF;
   border-radius: 24px;
   box-shadow: 0 25px 60px -15px rgba(0, 34, 68, 0.25), 0 0 0 1px rgba(0, 42, 78, 0.08);
-  padding: 36px 32px 28px 32px;
+  padding: 34px 32px 28px 32px;
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 20px;
   animation: slideUp 0.35s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -2019,11 +2019,11 @@
   width: 100%;
   display: flex;
   justify-content: center;
-  margin-bottom: 14px;
+  margin-bottom: 12px;
 }
 
 .ucc-login-logo {
-  height: 52px;
+  height: 50px;
   width: auto;
   max-width: 240px;
   object-fit: contain;
@@ -2040,14 +2040,120 @@
 .login-portal-subtitle {
   font-size: 13px;
   color: #64748B;
-  margin: 0;
+  margin: 0 0 16px 0;
   line-height: 1.45;
+}
+
+/* PORTAL SWITCHER: Employee vs HR Admin Tabs */
+.auth-portal-selector {
+  display: flex;
+  width: 100%;
+  background: #F1F5F9;
+  padding: 4px;
+  border-radius: 12px;
+  gap: 4px;
+  margin-top: 4px;
+  border: 1px solid #E2E8F0;
+}
+
+.auth-portal-btn {
+  flex: 1;
+  padding: 9px 12px;
+  border: none;
+  background: transparent;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #64748B;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.auth-portal-btn.active {
+  background: #FFFFFF;
+  color: #002A4E;
+  box-shadow: 0 2px 6px rgba(0, 42, 78, 0.12);
+}
+
+.portal-content-box {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  animation: fadeIn 0.22s ease-out;
+}
+
+/* SUB-TABS: Sign In vs Sign Up */
+.auth-mode-switch {
+  display: flex;
+  gap: 8px;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  padding: 4px;
+  border-radius: 10px;
+}
+
+.auth-mode-pill {
+  flex: 1;
+  padding: 8px 12px;
+  border: none;
+  background: transparent;
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #64748B;
+  cursor: pointer;
+  transition: all 0.18s;
+  text-align: center;
+}
+
+.auth-mode-pill.active {
+  background: linear-gradient(135deg, #002A4E 0%, #005A9C 100%);
+  color: #FFFFFF;
+  box-shadow: 0 2px 6px rgba(0, 42, 78, 0.2);
+}
+
+.auth-switch-link-wrap {
+  text-align: center;
+  font-size: 12px;
+  color: #64748B;
+  margin-top: 4px;
+}
+
+.auth-link-btn {
+  background: transparent;
+  border: none;
+  color: #005A9C;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+  font-size: 12px;
+  text-decoration: underline;
+  transition: color 0.15s;
+}
+
+.auth-link-btn:hover {
+  color: #00A3E0;
+}
+
+.hr-portal-notice {
+  font-size: 12px;
+  color: #475569;
+  background: #F1F5F9;
+  border-left: 3px solid #005A9C;
+  padding: 8px 12px;
+  border-radius: 0 8px 8px 0;
+  margin: 0 0 14px 0;
+  line-height: 1.4;
 }
 
 .cortex-form {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
 }
 
 .cortex-input-group {
@@ -2083,10 +2189,22 @@
   background: #FEF2F2;
   border: 1px solid #FECACA;
   color: #DC2626;
-  padding: 8px 12px;
+  padding: 9px 12px;
   border-radius: 8px;
   font-size: 12px;
   font-weight: 500;
+  line-height: 1.4;
+}
+
+.cortex-success-alert {
+  background: #F0FDF4;
+  border: 1px solid #BBF7D0;
+  color: #166534;
+  padding: 9px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
 }
 
 .cortex-btn-primary {
@@ -2135,6 +2253,10 @@
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
+}
+
+.quick-demo-buttons.single-btn {
+  grid-template-columns: 1fr;
 }
 
 .cortex-btn-quick {

@@ -46,7 +46,7 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
 # ============================================================
 
 def init_user_db(db_path: str = USERS_DB_PATH):
-    """Initializes the SQLite users database and creates the users table."""
+    """Initializes the users database and ensures employee_id and full_name columns exist."""
     with get_connection(sqlite_path=db_path) as conn:
         cursor = conn.cursor()
         cursor.execute(
@@ -54,12 +54,28 @@ def init_user_db(db_path: str = USERS_DB_PATH):
             CREATE TABLE IF NOT EXISTS users (
                 id TEXT PRIMARY KEY,
                 username TEXT UNIQUE NOT NULL,
+                employee_id TEXT UNIQUE,
+                full_name TEXT,
                 hashed_password TEXT NOT NULL,
                 role TEXT NOT NULL,
                 created_at TEXT NOT NULL
             )
             """
         )
+        # Safe schema migration for existing databases
+        for col_name, col_type in [("employee_id", "TEXT"), ("full_name", "TEXT")]:
+            try:
+                cursor.execute(f"ALTER TABLE users ADD COLUMN {col_name} {col_type}")
+                conn.commit()
+            except Exception:
+                # Column already exists
+                pass
+
+        try:
+            cursor.execute("CREATE INDEX IF NOT EXISTS idx_users_employee_id ON users(employee_id)")
+            conn.commit()
+        except Exception:
+            pass
         conn.commit()
 
 
@@ -69,6 +85,38 @@ def get_user_by_username(username: str, db_path: str = USERS_DB_PATH) -> Optiona
     with get_connection(sqlite_path=db_path, row_factory=True) as conn:
         cursor = conn.cursor()
         cursor.execute(sql("SELECT * FROM users WHERE LOWER(username) = LOWER(?)"), (username.strip(),))
+        row = cursor.fetchone()
+        return dict_row(row) if row else None
+
+
+def get_user_by_employee_id(employee_id: str, db_path: str = USERS_DB_PATH) -> Optional[Dict[str, Any]]:
+    """Fetches a user record by Employee-ID."""
+    init_user_db(db_path)
+    clean_emp = employee_id.strip()
+    with get_connection(sqlite_path=db_path, row_factory=True) as conn:
+        cursor = conn.cursor()
+        cursor.execute(
+            sql("SELECT * FROM users WHERE (employee_id IS NOT NULL AND LOWER(employee_id) = LOWER(?)) OR LOWER(username) = LOWER(?)"),
+            (clean_emp, clean_emp)
+        )
+        row = cursor.fetchone()
+        return dict_row(row) if row else None
+
+
+def get_user_by_identifier(identifier: str, db_path: str = USERS_DB_PATH) -> Optional[Dict[str, Any]]:
+    """Fetches a user record by either Employee-ID or Username/Email."""
+    init_user_db(db_path)
+    clean_id = identifier.strip()
+    with get_connection(sqlite_path=db_path, row_factory=True) as conn:
+        cursor = conn.cursor()
+        cursor.execute(
+            sql("""
+            SELECT * FROM users 
+            WHERE LOWER(username) = LOWER(?) 
+               OR (employee_id IS NOT NULL AND LOWER(employee_id) = LOWER(?))
+            """),
+            (clean_id, clean_id),
+        )
         row = cursor.fetchone()
         return dict_row(row) if row else None
 
@@ -87,10 +135,50 @@ def create_user(
     username: str,
     password: str,
     role: str,
+    employee_id: Optional[str] = None,
+    full_name: Optional[str] = None,
     db_path: str = USERS_DB_PATH,
 ) -> Dict[str, Any]:
     """Creates a new user with a hashed password."""
     init_user_db(db_path)
+    user_id = f"usr_{uuid.uuid4().hex[:12]}"
+    hashed_pwd = hash_password(password)
+    created_at = datetime.now(timezone.utc).isoformat()
+    clean_emp = employee_id.strip().upper() if employee_id else None
+    clean_name = full_name.strip() if full_name else None
+
+    with get_connection(sqlite_path=db_path) as conn:
+        cursor = conn.cursor()
+        cursor.execute(
+            sql("""
+            INSERT INTO users (id, username, employee_id, full_name, hashed_password, role, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """),
+            (user_id, username.strip(), clean_emp, clean_name, hashed_pwd, role, created_at),
+        )
+        conn.commit()
+
+    return {
+        "id": user_id,
+        "username": username.strip(),
+        "employee_id": clean_emp or username.strip(),
+        "full_name": clean_name or username.strip(),
+        "name": clean_name or username.strip(),
+        "role": role,
+        "created_at": created_at,
+    }
+
+
+def create_employee_user(
+    employee_id: str,
+    name: str,
+    password: str,
+    db_path: str = USERS_DB_PATH,
+) -> Dict[str, Any]:
+    """Creates a permanent employee user with Employee ID, Name, and Password. Role is always 'Employee'."""
+    init_user_db(db_path)
+    clean_emp_id = employee_id.strip().upper()
+    clean_name = name.strip()
     user_id = f"usr_{uuid.uuid4().hex[:12]}"
     hashed_pwd = hash_password(password)
     created_at = datetime.now(timezone.utc).isoformat()
@@ -99,17 +187,20 @@ def create_user(
         cursor = conn.cursor()
         cursor.execute(
             sql("""
-            INSERT INTO users (id, username, hashed_password, role, created_at)
-            VALUES (?, ?, ?, ?, ?)
+            INSERT INTO users (id, username, employee_id, full_name, hashed_password, role, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
             """),
-            (user_id, username.strip(), hashed_pwd, role, created_at),
+            (user_id, clean_emp_id, clean_emp_id, clean_name, hashed_pwd, "Employee", created_at),
         )
         conn.commit()
 
     return {
         "id": user_id,
-        "username": username.strip(),
-        "role": role,
+        "username": clean_emp_id,
+        "employee_id": clean_emp_id,
+        "full_name": clean_name,
+        "name": clean_name,
+        "role": "Employee",
         "created_at": created_at,
     }
 
@@ -118,10 +209,10 @@ def seed_default_users(db_path: str = USERS_DB_PATH):
     """Seeds default test accounts for development if they do not exist."""
     init_user_db(db_path)
     default_users = [
-        {"username": "hr@example.com", "password": "hr123", "role": "HR"},
-        {"username": "hrteam.ucc@gmail.com", "password": "ucchrteam@2026", "role": "HR"},
-        {"username": "employee@example.com", "password": "employee123", "role": "Employee"},
-        {"username": "pawarutkarsh1010@gmail.com", "password": "Utkarsh@123", "role": "Employee"},
+        {"username": "hr@example.com", "employee_id": "HR-001", "full_name": "HR Admin", "password": "hr123", "role": "HR"},
+        {"username": "hrteam.ucc@gmail.com", "employee_id": "HR-002", "full_name": "UCC HR Team", "password": "ucchrteam@2026", "role": "HR"},
+        {"username": "employee@example.com", "employee_id": "EMP-001", "full_name": "Demo Employee", "password": "employee123", "role": "Employee"},
+        {"username": "pawarutkarsh1010@gmail.com", "employee_id": "EMP-1010", "full_name": "Utkarsh Pawar", "password": "Utkarsh@123", "role": "Employee"},
     ]
 
     for user_info in default_users:
@@ -131,16 +222,18 @@ def seed_default_users(db_path: str = USERS_DB_PATH):
                 username=user_info["username"],
                 password=user_info["password"],
                 role=user_info["role"],
+                employee_id=user_info.get("employee_id"),
+                full_name=user_info.get("full_name"),
                 db_path=db_path,
             )
         else:
-            # Ensure password and role match configured defaults
+            # Ensure password, role, employee_id, and full_name match configured defaults
             hashed_pwd = hash_password(user_info["password"])
             with get_connection(sqlite_path=db_path) as conn:
                 cursor = conn.cursor()
                 cursor.execute(
-                    sql("UPDATE users SET hashed_password = ?, role = ? WHERE LOWER(username) = LOWER(?)"),
-                    (hashed_pwd, user_info["role"], user_info["username"].strip()),
+                    sql("UPDATE users SET hashed_password = ?, role = ?, employee_id = COALESCE(employee_id, ?), full_name = COALESCE(full_name, ?) WHERE LOWER(username) = LOWER(?)"),
+                    (hashed_pwd, user_info["role"], user_info.get("employee_id"), user_info.get("full_name"), user_info["username"].strip()),
                 )
                 conn.commit()
 
@@ -214,6 +307,9 @@ async def get_current_user(
     return {
         "id": user["id"],
         "username": user["username"],
+        "employee_id": user.get("employee_id") or user["username"],
+        "name": user.get("full_name") or user["username"],
+        "full_name": user.get("full_name") or user["username"],
         "role": user["role"],
         "created_at": user["created_at"],
     }

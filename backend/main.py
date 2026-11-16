@@ -145,7 +145,7 @@ gemini = genai.Client(
 
 GEMINI_MODEL = os.getenv(
     "GEMINI_MODEL",
-    "gemini-2.5-flash"
+    "gemini-3.6-flash"
 )
 
 # In-memory query response cache for sub-second repeat responses
@@ -800,28 +800,34 @@ Latest user question:
 Rewritten Standalone Query:
 """
 
-    try:
-        rewrite_config = types.GenerateContentConfig(
-            max_output_tokens=60,
-            temperature=0.0
-        )
-        if "2.5" in GEMINI_MODEL or "2.0" in GEMINI_MODEL:
-            rewrite_config.thinking_config = types.ThinkingConfig(thinking_budget=0)
+    models_to_try = [GEMINI_MODEL]
+    for m in ["gemini-3.6-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite"]:
+        if m not in models_to_try:
+            models_to_try.append(m)
 
-        response = gemini.models.generate_content(
-            model=GEMINI_MODEL,
-            contents=prompt,
-            config=rewrite_config
-        )
-        rewritten = response.text.strip()
-        if rewritten:
-            # Remove any leading markdown headers or quotes if generated
-            cleaned = re.sub(r'^(Rewritten Search Query|Search Query|Rewritten Query):\s*', '', rewritten, flags=re.IGNORECASE)
-            cleaned = cleaned.strip('"\'`')
-            if cleaned:
-                return cleaned
-    except Exception as e:
-        print("Query rewrite error:", e)
+    for model_name in models_to_try:
+        try:
+            rewrite_config = types.GenerateContentConfig(
+                max_output_tokens=60,
+                temperature=0.0
+            )
+            if ("2.5" in model_name or "2.0" in model_name or "3.6" in model_name or "3.8" in model_name) and "lite" not in model_name:
+                rewrite_config.thinking_config = types.ThinkingConfig(thinking_budget=0)
+
+            response = gemini.models.generate_content(
+                model=model_name,
+                contents=prompt,
+                config=rewrite_config
+            )
+            rewritten = response.text.strip() if response and response.text else ""
+            if rewritten:
+                # Remove any leading markdown headers or quotes if generated
+                cleaned = re.sub(r'^(Rewritten Search Query|Search Query|Rewritten Query):\s*', '', rewritten, flags=re.IGNORECASE)
+                cleaned = cleaned.strip('"\'`')
+                if cleaned:
+                    return cleaned
+        except Exception as e:
+            print(f"Query rewrite error with {model_name}:", e)
 
     return question
 
@@ -1118,7 +1124,7 @@ Answer:
 
     # Multi-model active failover: if primary model experiences 503 capacity spikes, fail over immediately
     models_to_try = [GEMINI_MODEL]
-    for m in ["gemini-2.5-flash", "gemini-1.5-flash"]:
+    for m in ["gemini-3.6-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite"]:
         if m not in models_to_try:
             models_to_try.append(m)
 
@@ -1128,7 +1134,7 @@ Answer:
                 max_output_tokens=300,
                 temperature=0.1
             )
-            if "2.5" in model_name or "2.0" in model_name:
+            if ("2.5" in model_name or "2.0" in model_name or "3.6" in model_name or "3.8" in model_name) and "lite" not in model_name:
                 gen_config.thinking_config = types.ThinkingConfig(thinking_budget=0)
 
             response = gemini.models.generate_content(

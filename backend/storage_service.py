@@ -20,6 +20,7 @@ to local disk storage with zero configuration needed.
 """
 
 import os
+import re
 import shutil
 from typing import Optional, Tuple
 from dotenv import load_dotenv
@@ -135,11 +136,70 @@ def get_local_path(stored_reference: str) -> str:
     if os.path.exists(stored_reference):
         return stored_reference
 
-    # Check if file exists by basename in DOCUMENTS_DIR
     basename = os.path.basename(stored_reference)
-    fallback_path = os.path.join(DOCUMENTS_DIR, basename)
-    if os.path.exists(fallback_path):
-        return fallback_path
+    clean_name = re.sub(r"^doc_[a-f0-9]+_", "", basename)
+
+    # Search candidates across DOCUMENTS_DIR, bundled documents, and fallback dirs
+    search_dirs = [
+        DOCUMENTS_DIR,
+        DEFAULT_DOCUMENTS_DIR,
+        os.path.join(BACKEND_DIR, "bundled_documents"),
+        os.path.join("/app", "bundled_documents"),
+        os.path.join(BACKEND_DIR, "data", "documents"),
+        os.path.join("/app", "data", "documents"),
+        os.path.join(os.getcwd(), "bundled_documents"),
+        os.path.join(os.getcwd(), "backend", "bundled_documents"),
+        os.path.join(os.getcwd(), "data", "documents"),
+        os.path.join(os.getcwd(), "backend", "data", "documents"),
+    ]
+
+    for candidate_dir in search_dirs:
+        if not os.path.exists(candidate_dir):
+            continue
+
+        # Direct match on basename
+        p1 = os.path.join(candidate_dir, basename)
+        if os.path.exists(p1):
+            if candidate_dir != DOCUMENTS_DIR:
+                try:
+                    os.makedirs(DOCUMENTS_DIR, exist_ok=True)
+                    target = os.path.join(DOCUMENTS_DIR, basename)
+                    if not os.path.exists(target):
+                        shutil.copy2(p1, target)
+                except Exception:
+                    pass
+            return p1
+
+        # Match on clean filename (stripped doc_id prefix)
+        p2 = os.path.join(candidate_dir, clean_name)
+        if os.path.exists(p2):
+            if candidate_dir != DOCUMENTS_DIR:
+                try:
+                    os.makedirs(DOCUMENTS_DIR, exist_ok=True)
+                    target = os.path.join(DOCUMENTS_DIR, basename)
+                    if not os.path.exists(target):
+                        shutil.copy2(p2, target)
+                except Exception:
+                    pass
+            return p2
+
+        # Fuzzy match on filenames inside candidate_dir
+        try:
+            for fname in os.listdir(candidate_dir):
+                if clean_name.lower() in fname.lower() or fname.lower() in clean_name.lower():
+                    matched = os.path.join(candidate_dir, fname)
+                    if os.path.isfile(matched):
+                        if candidate_dir != DOCUMENTS_DIR:
+                            try:
+                                os.makedirs(DOCUMENTS_DIR, exist_ok=True)
+                                target = os.path.join(DOCUMENTS_DIR, basename)
+                                if not os.path.exists(target):
+                                    shutil.copy2(matched, target)
+                            except Exception:
+                                pass
+                        return matched
+        except Exception:
+            pass
 
     return stored_reference
 

@@ -140,7 +140,11 @@ collection = policy_collection
 # ============================================================
 
 gemini = genai.Client(
-    api_key=os.getenv("GEMINI_API_KEY")
+    api_key=os.getenv("GEMINI_API_KEY"),
+    http_options=types.HttpOptions(
+        timeout=10000,
+        retry_options=types.HttpRetryOptions(attempts=1)
+    )
 )
 
 raw_gemini_model = os.getenv(
@@ -808,7 +812,7 @@ Rewritten Standalone Query:
 """
 
     models_to_try = [GEMINI_MODEL]
-    for m in ["gemini-3.6-flash", "gemini-3.8-flash"]:
+    for m in ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash"]:
         if m not in models_to_try:
             models_to_try.append(m)
     models_to_try = [m for m in models_to_try if m not in ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash", "models/gemini-2.5-flash"]]
@@ -1132,7 +1136,7 @@ Answer:
 
     # Multi-model active failover: if primary model experiences 503 capacity spikes, fail over immediately
     models_to_try = [GEMINI_MODEL]
-    for m in ["gemini-3.6-flash", "gemini-3.8-flash"]:
+    for m in ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash"]:
         if m not in models_to_try:
             models_to_try.append(m)
     models_to_try = [m for m in models_to_try if m not in ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash", "models/gemini-2.5-flash"]]

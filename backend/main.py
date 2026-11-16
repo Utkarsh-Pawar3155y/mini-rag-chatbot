@@ -143,10 +143,17 @@ gemini = genai.Client(
     api_key=os.getenv("GEMINI_API_KEY")
 )
 
-GEMINI_MODEL = os.getenv(
+raw_gemini_model = os.getenv(
     "GEMINI_MODEL",
     "gemini-3.6-flash"
-)
+).strip()
+# Automatically sanitize deprecated models that Google has shut down with 404 errors,
+# preventing the Google SDK from hanging for 25+ seconds in retry loops:
+if raw_gemini_model in ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash", "models/gemini-2.5-flash", "models/gemini-1.5-flash"]:
+    print(f"[Model Override] '{raw_gemini_model}' is deprecated by Google (throws 404). Overriding to 'gemini-3.6-flash' to preserve sub-3s latency.")
+    GEMINI_MODEL = "gemini-3.6-flash"
+else:
+    GEMINI_MODEL = raw_gemini_model
 
 # In-memory query response cache for sub-second repeat responses
 _query_cache: Dict[str, Tuple[float, dict]] = {}
@@ -801,9 +808,10 @@ Rewritten Standalone Query:
 """
 
     models_to_try = [GEMINI_MODEL]
-    for m in ["gemini-3.6-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite"]:
+    for m in ["gemini-3.6-flash", "gemini-3.8-flash"]:
         if m not in models_to_try:
             models_to_try.append(m)
+    models_to_try = [m for m in models_to_try if m not in ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash", "models/gemini-2.5-flash"]]
 
     for model_name in models_to_try:
         try:
@@ -1124,9 +1132,10 @@ Answer:
 
     # Multi-model active failover: if primary model experiences 503 capacity spikes, fail over immediately
     models_to_try = [GEMINI_MODEL]
-    for m in ["gemini-3.6-flash", "gemini-3.8-flash", "gemini-3.5-flash-lite"]:
+    for m in ["gemini-3.6-flash", "gemini-3.8-flash"]:
         if m not in models_to_try:
             models_to_try.append(m)
+    models_to_try = [m for m in models_to_try if m not in ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash", "models/gemini-2.5-flash"]]
 
     for attempt, model_name in enumerate(models_to_try):
         try:

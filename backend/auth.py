@@ -62,21 +62,33 @@ def init_user_db(db_path: str = USERS_DB_PATH):
             )
             """
         )
-        # Safe schema migration for existing databases
-        for col_name, col_type in [("employee_id", "TEXT"), ("full_name", "TEXT")]:
-            try:
-                cursor.execute(f"ALTER TABLE users ADD COLUMN {col_name} {col_type}")
-                conn.commit()
-            except Exception:
-                # Column already exists
-                pass
-
-        try:
-            cursor.execute("CREATE INDEX IF NOT EXISTS idx_users_employee_id ON users(employee_id)")
-            conn.commit()
-        except Exception:
-            pass
         conn.commit()
+
+        # Safe schema migration for existing databases
+        if is_postgres():
+            try:
+                cursor.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS employee_id TEXT")
+                cursor.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS full_name TEXT")
+                cursor.execute("CREATE INDEX IF NOT EXISTS idx_users_employee_id ON users(employee_id)")
+                conn.commit()
+            except Exception as e:
+                print("[Auth] Postgres schema migration notice:", e)
+                try:
+                    conn.rollback()
+                except Exception:
+                    pass
+        else:
+            try:
+                cursor.execute("PRAGMA table_info(users)")
+                cols = [row[1] for row in cursor.fetchall()]
+                if "employee_id" not in cols:
+                    cursor.execute("ALTER TABLE users ADD COLUMN employee_id TEXT")
+                if "full_name" not in cols:
+                    cursor.execute("ALTER TABLE users ADD COLUMN full_name TEXT")
+                cursor.execute("CREATE INDEX IF NOT EXISTS idx_users_employee_id ON users(employee_id)")
+                conn.commit()
+            except Exception as e:
+                print("[Auth] SQLite schema migration notice:", e)
 
 
 def get_user_by_username(username: str, db_path: str = USERS_DB_PATH) -> Optional[Dict[str, Any]]:

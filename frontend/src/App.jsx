@@ -5,7 +5,7 @@ import PdfHighlightViewer from "./PdfHighlightViewer";
 
 const API_BASE =
   import.meta.env.VITE_API_BASE_URL ||
-  "https://mini-rag-chatbot-production-571b.up.railway.app";
+  "https://mini-rag-chatbot-production-609b929b.up.railway.app";
 
 // Error Boundary to prevent any white screen in production
 class ErrorBoundary extends Component {

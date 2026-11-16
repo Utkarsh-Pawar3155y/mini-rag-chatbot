@@ -105,7 +105,8 @@ except Exception:
 
 raw_chroma_host = os.getenv("CHROMA_HOST", "").strip()
 CHROMA_HOST = raw_chroma_host.replace("https://", "").replace("http://", "").split("/")[0]
-CHROMA_PORT = int(os.getenv("CHROMA_PORT", "443" if "railway.app" in raw_chroma_host or "render.com" in raw_chroma_host else "8000"))
+raw_chroma_port = os.getenv("CHROMA_PORT") or os.getenv("CHROMA_HOST_PORT") or ("443" if "railway.app" in raw_chroma_host or "render.com" in raw_chroma_host else "8000")
+CHROMA_PORT = int(raw_chroma_port)
 CHROMA_SSL = os.getenv("CHROMA_SSL", "").lower() in ("true", "1") or CHROMA_PORT == 443 or "railway.app" in CHROMA_HOST or "render.com" in CHROMA_HOST
 CHROMA_AUTH_TOKEN = os.getenv("CHROMA_AUTH_TOKEN", "").strip()
 

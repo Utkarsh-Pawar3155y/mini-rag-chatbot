@@ -195,15 +195,9 @@ if raw_gemini_model in ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flas
 else:
     GEMINI_MODEL = raw_gemini_model
 
-# In-memory query response cache for sub-second repeat responses
-_query_cache: Dict[str, Tuple[float, dict]] = {}
-_global_policy_cache: Dict[str, Tuple[float, dict]] = {}
-_QUERY_CACHE_TTL = 300  # 5 minutes
-
 def clear_query_cache():
-    global _query_cache, _global_policy_cache
-    _query_cache.clear()
-    _global_policy_cache.clear()
+    """No-op: Full live RAG pipeline executes on every request without response caching."""
+    pass
 
 # Startup Background Pre-warming (Warms up SentenceTransformer, Policy Chunks, BM25 Index, and Knowledge Cache)
 threading.Thread(
@@ -1240,25 +1234,6 @@ def chat(
 
     user_id = current_user["id"]
 
-    # Fast Path: Check in-memory query response cache (sub-millisecond instant return for repeated questions)
-    q_norm = question.strip().lower()
-    user_cache_key = f"{user_id}_{q_norm}"
-    now_ts = time.time()
-
-    # 1. Check user-specific cache (for personal/ticket responses)
-    if user_cache_key in _query_cache:
-        cached_ts, cached_resp = _query_cache[user_cache_key]
-        if now_ts - cached_ts < _QUERY_CACHE_TTL:
-            print(f"[CACHE HIT (User)] Instantly returning response for '{current_user['username']}': '{question}' (0.005s)")
-            return cached_resp
-
-    # 2. Check global company policy cache (shared across all employees for general policies)
-    if q_norm in _global_policy_cache:
-        cached_ts, cached_resp = _global_policy_cache[q_norm]
-        if now_ts - cached_ts < _QUERY_CACHE_TTL:
-            print(f"[CACHE HIT (Global Policy)] Instantly returning response for '{current_user['username']}': '{question}' (0.005s)")
-            return cached_resp
-
     # Rewrite question using user's specific conversation history
     t_rw_0 = time.time()
     search_query = rewrite_query(question, user_id=user_id)
@@ -1464,10 +1439,6 @@ def chat(
             "retrieved_context": full_context,
             "confidence_score": conf_score
         }
-        _query_cache[user_cache_key] = (now_ts, final_result)
-        is_personal_ans = any(s.get("title") == "HR Response (Your Account)" for s in supporting_sources)
-        if not is_personal_ans:
-            _global_policy_cache[q_norm] = (now_ts, final_result)
         return final_result
 
     # CASE C: Gemini explicitly states answer is not found in the context
@@ -1520,10 +1491,6 @@ def chat(
         "retrieved_context": full_context,
         "confidence_score": conf_score
     }
-    _query_cache[user_cache_key] = (now_ts, final_result)
-    is_personal_ans = any(s.get("title") == "HR Response (Your Account)" for s in supporting_sources)
-    if not is_personal_ans:
-        _global_policy_cache[q_norm] = (now_ts, final_result)
     return final_result
 
 

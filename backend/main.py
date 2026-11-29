@@ -169,8 +169,8 @@ def get_next_gemini_client() -> genai.Client:
 # Non-lite models have thinking_budget=0 disabled to prevent 4-5s thinking pauses.
 FAST_MODELS_POOL = [
     "gemini-3.5-flash-lite",
-    "gemini-flash-lite-latest",
     "gemini-3.6-flash",
+    "gemini-3.1-flash-lite",
     "gemini-3.5-flash",
 ]
 
@@ -184,6 +184,26 @@ def get_rotated_model_list() -> List[str]:
         start_idx = _MODEL_ROTATION_INDEX
         _MODEL_ROTATION_INDEX = (_MODEL_ROTATION_INDEX + 1) % len(FAST_MODELS_POOL)
     return FAST_MODELS_POOL[start_idx:] + FAST_MODELS_POOL[:start_idx]
+
+_query_embedding_cache: Dict[str, Any] = {}
+_query_embedding_cache_lock = threading.Lock()
+
+def compute_or_get_query_embedding(text: str) -> Any:
+    """Thread-safe vector embedding with zero CPU contention during concurrent request spikes."""
+    key = text.strip().lower()
+    with _query_embedding_cache_lock:
+        if key in _query_embedding_cache:
+            return _query_embedding_cache[key]
+    try:
+        import torch
+        with torch.inference_mode():
+            emb = embedding_model.encode(text, show_progress_bar=False)
+    except Exception:
+        emb = embedding_model.encode(text, show_progress_bar=False)
+    with _query_embedding_cache_lock:
+        if len(_query_embedding_cache) < 2000:
+            _query_embedding_cache[key] = emb
+    return emb
 
 raw_gemini_model = os.getenv(
     "GEMINI_MODEL",
@@ -1240,12 +1260,7 @@ def chat(
     t_rewrite = time.time() - t_rw_0
 
     t_emb_0 = time.time()
-    try:
-        import torch
-        with torch.inference_mode():
-            query_embedding = embedding_model.encode(search_query, show_progress_bar=False)
-    except Exception:
-        query_embedding = embedding_model.encode(search_query, show_progress_bar=False)
+    query_embedding = compute_or_get_query_embedding(search_query)
     t_embed = time.time() - t_emb_0
 
     policy_candidates = []

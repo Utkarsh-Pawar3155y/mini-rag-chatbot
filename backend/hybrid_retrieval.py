@@ -23,6 +23,7 @@ from typing import List, Dict, Any, Tuple, Optional
 from collections import Counter
 
 import concurrent.futures
+import numpy as np
 import chromadb
 from sentence_transformers import SentenceTransformer
 
@@ -580,27 +581,31 @@ def is_knowledge_item_visible_to_user(
 
 
 _cached_policy_chunks = None
+_cached_policy_embeddings_norm = None
 _cached_bm25_policy_index = None
 _cached_knowledge_data = None
+_cached_knowledge_embeddings_norm = None
 
 def invalidate_knowledge_cache():
-    """Forces refresh of cached HR knowledge chunks on next query."""
-    global _cached_knowledge_data
+    """Forces refresh of cached HR knowledge chunks and embeddings on next query."""
+    global _cached_knowledge_data, _cached_knowledge_embeddings_norm
     _cached_knowledge_data = None
+    _cached_knowledge_embeddings_norm = None
 
 def invalidate_policy_cache():
-    """Forces refresh of cached policy chunks and BM25 index on next query."""
-    global _cached_policy_chunks, _cached_bm25_policy_index
+    """Forces refresh of cached policy chunks, embeddings, and BM25 index on next query."""
+    global _cached_policy_chunks, _cached_bm25_policy_index, _cached_policy_embeddings_norm
     _cached_policy_chunks = None
     _cached_bm25_policy_index = None
+    _cached_policy_embeddings_norm = None
 
 
 def prewarm_retrieval_caches(chroma_client=None, embedding_model=None):
     """
-    Pre-warms in-memory policy chunks, BM25 indices, knowledge cache,
+    Pre-warms in-memory policy chunks, normalized vector matrices, BM25 indices, knowledge cache,
     and SentenceTransformer weights on server boot so user queries never suffer cold-start delays.
     """
-    global _cached_policy_chunks, _cached_bm25_policy_index, _cached_knowledge_data
+    global _cached_policy_chunks, _cached_bm25_policy_index, _cached_knowledge_data, _cached_policy_embeddings_norm, _cached_knowledge_embeddings_norm
     try:
         if chroma_client is None:
             chroma_client = get_default_chroma_client()
@@ -613,13 +618,13 @@ def prewarm_retrieval_caches(chroma_client=None, embedding_model=None):
         # 1. Warm up SentenceTransformer with dummy pass
         embedding_model.encode(["HR Policy Warmup"])
 
-        # 2. Warm up Policy Chunks & BM25 index
+        # 2. Warm up Policy Chunks & BM25 index & Vector Matrix
         p_col = chroma_client.get_or_create_collection("pdf_data")
         all_policy_chunks = []
         try:
             active_data = p_col.get(
                 where={"status": "active"},
-                include=["documents", "metadatas"]
+                include=["documents", "metadatas", "embeddings"]
             )
             for i in range(len(active_data.get("ids", []))):
                 all_policy_chunks.append({
@@ -629,22 +634,36 @@ def prewarm_retrieval_caches(chroma_client=None, embedding_model=None):
                     "source_type": "policy",
                     "type": "policy"
                 })
+            if active_data.get("embeddings") is not None and len(active_data["embeddings"]) > 0:
+                raw_mat = np.array(active_data["embeddings"], dtype=np.float32)
+                norms = np.linalg.norm(raw_mat, axis=1, keepdims=True)
+                _cached_policy_embeddings_norm = raw_mat / np.maximum(norms, 1e-9)
+            else:
+                _cached_policy_embeddings_norm = None
         except Exception as e:
             print(f"[Cache Pre-warm Warning] Policy fetch failed: {e}")
+            _cached_policy_embeddings_norm = None
 
         _cached_policy_chunks = all_policy_chunks
         _cached_bm25_policy_index = BM25Index(all_policy_chunks) if all_policy_chunks else None
 
-        # 3. Warm up HR Knowledge cache
+        # 3. Warm up HR Knowledge cache & Vector Matrix
         k_col = chroma_client.get_or_create_collection("approved_hr_knowledge")
         try:
             _cached_knowledge_data = k_col.get(
                 where={"status": "approved"},
-                include=["documents", "metadatas"]
+                include=["documents", "metadatas", "embeddings"]
             )
+            if _cached_knowledge_data.get("embeddings") is not None and len(_cached_knowledge_data["embeddings"]) > 0:
+                k_mat = np.array(_cached_knowledge_data["embeddings"], dtype=np.float32)
+                k_norms = np.linalg.norm(k_mat, axis=1, keepdims=True)
+                _cached_knowledge_embeddings_norm = k_mat / np.maximum(k_norms, 1e-9)
+            else:
+                _cached_knowledge_embeddings_norm = None
         except Exception as e:
             print(f"[Cache Pre-warm Warning] Knowledge fetch failed: {e}")
             _cached_knowledge_data = {"ids": [], "documents": [], "metadatas": []}
+            _cached_knowledge_embeddings_norm = None
 
         elapsed = time.time() - t0
         k_count = len(_cached_knowledge_data.get("ids", [])) if _cached_knowledge_data else 0
@@ -700,12 +719,13 @@ def retrieve_hybrid_candidates(
     global _cached_policy_chunks, _cached_bm25_policy_index
     p_col = chroma_client.get_or_create_collection("pdf_data")
 
+    global _cached_policy_chunks, _cached_bm25_policy_index, _cached_policy_embeddings_norm
     if _cached_policy_chunks is None:
         all_policy_chunks = []
         try:
             active_data = p_col.get(
                 where={"status": "active"},
-                include=["documents", "metadatas"]
+                include=["documents", "metadatas", "embeddings"]
             )
             for i in range(len(active_data.get("ids", []))):
                 all_policy_chunks.append({
@@ -715,8 +735,15 @@ def retrieve_hybrid_candidates(
                     "source_type": "policy",
                     "type": "policy"
                 })
+            if active_data.get("embeddings") is not None and len(active_data["embeddings"]) > 0:
+                raw_mat = np.array(active_data["embeddings"], dtype=np.float32)
+                norms = np.linalg.norm(raw_mat, axis=1, keepdims=True)
+                _cached_policy_embeddings_norm = raw_mat / np.maximum(norms, 1e-9)
+            else:
+                _cached_policy_embeddings_norm = None
         except Exception as e:
             print(f"[Hybrid Warning] Fetching active policy chunks failed: {e}")
+            _cached_policy_embeddings_norm = None
         _cached_policy_chunks = all_policy_chunks
         _cached_bm25_policy_index = BM25Index(all_policy_chunks) if all_policy_chunks else None
     else:
@@ -728,16 +755,23 @@ def retrieve_hybrid_candidates(
     k_col = chroma_client.get_or_create_collection("approved_hr_knowledge")
     all_knowledge_chunks = []
 
-    global _cached_knowledge_data
+    global _cached_knowledge_data, _cached_knowledge_embeddings_norm
     if _cached_knowledge_data is None:
         try:
             _cached_knowledge_data = k_col.get(
                 where={"status": "approved"},
-                include=["documents", "metadatas"]
+                include=["documents", "metadatas", "embeddings"]
             )
+            if _cached_knowledge_data.get("embeddings") is not None and len(_cached_knowledge_data["embeddings"]) > 0:
+                k_mat = np.array(_cached_knowledge_data["embeddings"], dtype=np.float32)
+                k_norms = np.linalg.norm(k_mat, axis=1, keepdims=True)
+                _cached_knowledge_embeddings_norm = k_mat / np.maximum(k_norms, 1e-9)
+            else:
+                _cached_knowledge_embeddings_norm = None
         except Exception as e:
             print(f"[Hybrid Warning] Fetching active HR knowledge failed: {e}")
             _cached_knowledge_data = {"ids": [], "documents": [], "metadatas": []}
+            _cached_knowledge_embeddings_norm = None
 
     k_active_data = _cached_knowledge_data or {"ids": [], "documents": [], "metadatas": []}
     for i in range(len(k_active_data.get("ids", []))):
@@ -758,6 +792,30 @@ def retrieve_hybrid_candidates(
     def _query_dense_policy():
         if not all_policy_chunks:
             return []
+        global _cached_policy_embeddings_norm
+        if _cached_policy_embeddings_norm is not None and len(_cached_policy_embeddings_norm) == len(all_policy_chunks):
+            try:
+                q_vec = np.array(query_embedding, dtype=np.float32)
+                q_norm = q_vec / max(float(np.linalg.norm(q_vec)), 1e-9)
+                sims = np.dot(_cached_policy_embeddings_norm, q_norm)
+                top_indices = np.argsort(-sims)[:dense_top_n]
+                res_cands = []
+                for idx in top_indices:
+                    sim = float(sims[idx])
+                    dist = float(2.0 * max(0.0, 1.0 - sim))
+                    chunk = all_policy_chunks[idx]
+                    res_cands.append({
+                        "text": chunk["text"],
+                        "metadata": chunk.get("metadata") or {},
+                        "distance": dist,
+                        "similarity": sim,
+                        "source_type": "policy",
+                        "type": "policy"
+                    })
+                return res_cands
+            except Exception as e:
+                print(f"[Hybrid Warning] Fast in-memory dense policy fallback: {e}")
+
         try:
             q_vec = query_embedding.tolist() if hasattr(query_embedding, "tolist") else list(query_embedding)
             p_res = p_col.query(
@@ -790,6 +848,32 @@ def retrieve_hybrid_candidates(
     def _query_dense_knowledge():
         if not k_active_data.get("ids"):
             return []
+        global _cached_knowledge_embeddings_norm
+        if _cached_knowledge_embeddings_norm is not None and len(_cached_knowledge_embeddings_norm) == len(k_active_data["ids"]):
+            try:
+                q_vec = np.array(query_embedding, dtype=np.float32)
+                q_norm = q_vec / max(float(np.linalg.norm(q_vec)), 1e-9)
+                sims = np.dot(_cached_knowledge_embeddings_norm, q_norm)
+                top_indices = np.argsort(-sims)[:dense_top_n]
+                res_cands = []
+                for idx in top_indices:
+                    meta = k_active_data["metadatas"][idx] or {}
+                    if not is_knowledge_item_visible_to_user(meta, user_id=user_id, username=username):
+                        continue
+                    sim = float(sims[idx])
+                    dist = float(2.0 * max(0.0, 1.0 - sim))
+                    res_cands.append({
+                        "text": k_active_data["documents"][idx],
+                        "metadata": meta,
+                        "distance": dist,
+                        "similarity": sim,
+                        "source_type": "hr_knowledge",
+                        "type": "hr_knowledge"
+                    })
+                return res_cands
+            except Exception as e:
+                print(f"[Hybrid Warning] Fast in-memory dense knowledge fallback: {e}")
+
         try:
             q_vec = query_embedding.tolist() if hasattr(query_embedding, "tolist") else list(query_embedding)
             k_res = k_col.query(

@@ -144,7 +144,7 @@ gemini_clients = [
     genai.Client(
         api_key=key,
         http_options=types.HttpOptions(
-            timeout=10000,
+            timeout=5000,
             retry_options=types.HttpRetryOptions(attempts=1)
         )
     )
@@ -1205,7 +1205,7 @@ Answer:
     for attempt, model_name in enumerate(models_to_try):
         try:
             gen_config = types.GenerateContentConfig(
-                max_output_tokens=300,
+                max_output_tokens=180,
                 temperature=0.1
             )
             if "lite" not in model_name:

@@ -136,26 +136,62 @@ knowledge_collection = client.get_or_create_collection(name="approved_hr_knowled
 collection = policy_collection
 
 # ============================================================
-# GEMINI CLIENT
+# GEMINI CLIENT & MODEL POOL
 # ============================================================
 
-gemini = genai.Client(
-    api_key=os.getenv("GEMINI_API_KEY"),
-    http_options=types.HttpOptions(
-        timeout=10000,
-        retry_options=types.HttpRetryOptions(attempts=1)
+raw_gemini_keys = [k.strip() for k in os.getenv("GEMINI_API_KEY", "").split(",") if k.strip()]
+gemini_clients = [
+    genai.Client(
+        api_key=key,
+        http_options=types.HttpOptions(
+            timeout=10000,
+            retry_options=types.HttpRetryOptions(attempts=1)
+        )
     )
-)
+    for key in (raw_gemini_keys if raw_gemini_keys else [os.getenv("GEMINI_API_KEY")])
+]
+gemini = gemini_clients[0]
+
+_CLIENT_ROTATION_INDEX = 0
+_CLIENT_LOCK = threading.Lock()
+
+def get_next_gemini_client() -> genai.Client:
+    """Round-robins across available GEMINI_API_KEYs to multiply rate limit headroom."""
+    global _CLIENT_ROTATION_INDEX
+    if len(gemini_clients) <= 1:
+        return gemini_clients[0]
+    with _CLIENT_LOCK:
+        client_obj = gemini_clients[_CLIENT_ROTATION_INDEX]
+        _CLIENT_ROTATION_INDEX = (_CLIENT_ROTATION_INDEX + 1) % len(gemini_clients)
+        return client_obj
+
+# High-speed model pool for sub-2s generation with combined 40+ RPM quota headroom.
+# Non-lite models have thinking_budget=0 disabled to prevent 4-5s thinking pauses.
+FAST_MODELS_POOL = [
+    "gemini-3.5-flash-lite",
+    "gemini-flash-lite-latest",
+    "gemini-3.6-flash",
+    "gemini-3.5-flash",
+]
+
+_MODEL_ROTATION_INDEX = 0
+_MODEL_LOCK = threading.Lock()
+
+def get_rotated_model_list() -> List[str]:
+    """Distributes concurrent traffic evenly across model endpoints to eliminate queue contention."""
+    with _MODEL_LOCK:
+        global _MODEL_ROTATION_INDEX
+        start_idx = _MODEL_ROTATION_INDEX
+        _MODEL_ROTATION_INDEX = (_MODEL_ROTATION_INDEX + 1) % len(FAST_MODELS_POOL)
+    return FAST_MODELS_POOL[start_idx:] + FAST_MODELS_POOL[:start_idx]
 
 raw_gemini_model = os.getenv(
     "GEMINI_MODEL",
-    "gemini-3.6-flash"
+    "gemini-3.5-flash-lite"
 ).strip()
-# Automatically sanitize deprecated models that Google has shut down with 404 errors,
-# preventing the Google SDK from hanging for 25+ seconds in retry loops:
 if raw_gemini_model in ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash", "models/gemini-2.5-flash", "models/gemini-1.5-flash"]:
-    print(f"[Model Override] '{raw_gemini_model}' is deprecated by Google (throws 404). Overriding to 'gemini-3.6-flash' to preserve sub-3s latency.")
-    GEMINI_MODEL = "gemini-3.6-flash"
+    print(f"[Model Override] '{raw_gemini_model}' is deprecated by Google (throws 404). Overriding to 'gemini-3.5-flash-lite' to preserve sub-3s latency.")
+    GEMINI_MODEL = "gemini-3.5-flash-lite"
 else:
     GEMINI_MODEL = raw_gemini_model
 
@@ -829,8 +865,8 @@ Latest user question:
 Rewritten Standalone Query:
 """
 
-    # Prioritize gemini-3.5-flash-lite (15 RPM quota, ~0.5s rewrite)
-    models_to_try = ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash"]
+    models_to_try = get_rotated_model_list()
+    active_client = get_next_gemini_client()
 
     for model_name in models_to_try:
         try:
@@ -838,10 +874,10 @@ Rewritten Standalone Query:
                 max_output_tokens=60,
                 temperature=0.0
             )
-            if ("2.5" in model_name or "2.0" in model_name or "3.6" in model_name or "3.8" in model_name) and "lite" not in model_name:
+            if "lite" not in model_name:
                 rewrite_config.thinking_config = types.ThinkingConfig(thinking_budget=0)
 
-            response = gemini.models.generate_content(
+            response = active_client.models.generate_content(
                 model=model_name,
                 contents=prompt,
                 config=rewrite_config
@@ -1149,9 +1185,8 @@ Retrieved context:
 Answer:
 """
 
-    # Multi-model active failover: if primary model experiences 503 capacity spikes, fail over immediately
-    # Prioritize gemini-3.5-flash-lite (15 RPM quota, ~0.5s rewrite)
-    models_to_try = ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash"]
+    models_to_try = get_rotated_model_list()
+    active_client = get_next_gemini_client()
 
     for attempt, model_name in enumerate(models_to_try):
         try:
@@ -1159,10 +1194,10 @@ Answer:
                 max_output_tokens=300,
                 temperature=0.1
             )
-            if ("2.5" in model_name or "2.0" in model_name or "3.6" in model_name or "3.8" in model_name) and "lite" not in model_name:
+            if "lite" not in model_name:
                 gen_config.thinking_config = types.ThinkingConfig(thinking_budget=0)
 
-            response = gemini.models.generate_content(
+            response = active_client.models.generate_content(
                 model=model_name,
                 contents=prompt,
                 config=gen_config

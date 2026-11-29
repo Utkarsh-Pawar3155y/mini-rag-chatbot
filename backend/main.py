@@ -741,25 +741,43 @@ async def upload_pdf(
 # QUERY REWRITING (USER ISOLATED)
 # ============================================================
 
-FOLLOWUP_TRIGGERS = {
-    "it", "this", "that", "they", "them", "these", "those",
-    "he", "she", "him", "her", "his", "their", "its",
-    "what about", "how about", "and what", "also", "what if",
-    "the same", "above", "previous", "again", "instead"
-}
-
 def is_followup_question(question: str) -> bool:
-    """Checks if question relies on previous context (pronouns/ellipses)."""
+    """
+    Checks if a question is genuinely anaphoric or elliptical (i.e. depends on prior conversation).
+    Returns True for short queries or queries lacking a standalone subject.
+    Returns False for complete, self-contained questions.
+    """
     q_lower = question.lower().strip()
-    words = set(re.findall(r"\b[a-z']+\b", q_lower))
-    if len(words) <= 3:
+    words = re.findall(r"\b[a-z']+\b", q_lower)
+    word_count = len(words)
+
+    # Very short queries (<= 5 words) almost always rely on context (e.g. "How many days?", "What about probation?")
+    if word_count <= 5:
         return True
-    for trigger in FOLLOWUP_TRIGGERS:
-        if " " in trigger and trigger in q_lower:
-            return True
-        elif trigger in words:
-            return True
-    return False
+
+    # Obvious follow-up openers at the beginning of the question
+    followup_openers = (
+        "what about", "how about", "and what", "what if", "how many days",
+        "what is the maximum", "can i do that", "is this allowed", "and for",
+        "can it be", "is it allowed", "does it apply", "can that be"
+    )
+    if any(q_lower.startswith(op) for op in followup_openers):
+        return True
+
+    # If the question has 7+ words and mentions explicit policy domains, it is self-contained!
+    policy_keywords = {
+        "leave", "attendance", "reimbursement", "advance", "telecommuting", "telecommute",
+        "travel", "dress code", "notice period", "bereavement", "marriage", "paternity",
+        "maternity", "sick", "casual", "earned", "probation", "wi-fi", "wifi", "vpn",
+        "t-shirt", "t-shirts", "allowance", "bonus", "insurance", "policy", "resignation",
+        "working hours", "late arrival", "office", "holiday", "encashment", "bandwidth",
+        "broadband", "standing advance", "expense", "expenses", "trr", "flight", "hotel", "birth"
+    }
+    has_policy_subject = any(k in q_lower for k in policy_keywords)
+    if word_count >= 7 and has_policy_subject:
+        return False
+
+    return True
 
 def rewrite_query(question: str, user_id: str) -> str:
     user_history = get_user_history(user_id)
@@ -811,11 +829,8 @@ Latest user question:
 Rewritten Standalone Query:
 """
 
-    models_to_try = [GEMINI_MODEL]
-    for m in ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash"]:
-        if m not in models_to_try:
-            models_to_try.append(m)
-    models_to_try = [m for m in models_to_try if m not in ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash", "models/gemini-2.5-flash"]]
+    # Prioritize gemini-3.5-flash-lite (15 RPM quota, ~0.5s rewrite)
+    models_to_try = ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash"]
 
     for model_name in models_to_try:
         try:
@@ -1135,11 +1150,8 @@ Answer:
 """
 
     # Multi-model active failover: if primary model experiences 503 capacity spikes, fail over immediately
-    models_to_try = [GEMINI_MODEL]
-    for m in ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash"]:
-        if m not in models_to_try:
-            models_to_try.append(m)
-    models_to_try = [m for m in models_to_try if m not in ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash", "models/gemini-2.5-flash"]]
+    # Prioritize gemini-3.5-flash-lite (15 RPM quota, ~0.5s rewrite)
+    models_to_try = ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash"]
 
     for attempt, model_name in enumerate(models_to_try):
         try:
@@ -1162,16 +1174,9 @@ Answer:
             err_str = str(e)
             print(f"Gemini answer error with {model_name} (attempt {attempt + 1}/{len(models_to_try)}):", e)
 
-            # Fast failover on 503 capacity spikes or 429 quota exhaustion
-            if "503" in err_str or "UNAVAILABLE" in err_str:
-                time.sleep(0.2)
-                continue
-            if "429" in err_str or "RESOURCE_EXHAUSTED" in err_str or "Quota exceeded" in err_str:
-                time.sleep(0.4)
-                continue
-
-            if attempt < len(models_to_try) - 1:
-                time.sleep(0.2)
+            # Instant zero-delay failover on quota exhaustion (429), server spikes (503), or deadlines (504)
+            # Immediately tap into the next model's quota bucket without wasting time sleeping!
+            continue
 
     return "", False
 

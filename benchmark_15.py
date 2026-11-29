@@ -2,8 +2,14 @@ import time
 import requests
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
+try:
+    import truststore
+    truststore.inject_into_ssl()
+except ImportError:
+    pass
+
 # 1. Configuration
-API_BASE = "https://mini-rag-chatbot-production-571b.up.railway.app"
+API_BASE = "https://mini-rag-chatbot-production-609b929b.up.railway.app"
 # Or use "http://localhost:8080" if testing against a local backend
 CONCURRENT_USERS = 15
 

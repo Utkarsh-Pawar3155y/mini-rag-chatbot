@@ -144,7 +144,7 @@ gemini_clients = [
     genai.Client(
         api_key=key,
         http_options=types.HttpOptions(
-            timeout=10000,
+            timeout=2500,
             retry_options=types.HttpRetryOptions(attempts=1)
         )
     )
@@ -165,25 +165,28 @@ def get_next_gemini_client() -> genai.Client:
         _CLIENT_ROTATION_INDEX = (_CLIENT_ROTATION_INDEX + 1) % len(gemini_clients)
         return client_obj
 
-# High-speed model pool for sub-2s generation with combined 40+ RPM quota headroom.
-# Non-lite models have thinking_budget=0 disabled to prevent 4-5s thinking pauses.
-FAST_MODELS_POOL = [
+# Fastest lite models first for consistent sub-1s generation; standard flash models as fallbacks.
+FAST_LITE_MODELS = [
     "gemini-3.5-flash-lite",
-    "gemini-3.6-flash",
     "gemini-3.1-flash-lite",
+]
+FALLBACK_MODELS = [
+    "gemini-3.6-flash",
     "gemini-3.5-flash",
 ]
+FAST_MODELS_POOL = FAST_LITE_MODELS + FALLBACK_MODELS
 
 _MODEL_ROTATION_INDEX = 0
 _MODEL_LOCK = threading.Lock()
 
 def get_rotated_model_list() -> List[str]:
-    """Distributes concurrent traffic evenly across model endpoints to eliminate queue contention."""
+    """Rotates within the fastest lite tier first, keeping slower models strictly as fallbacks."""
     with _MODEL_LOCK:
         global _MODEL_ROTATION_INDEX
         start_idx = _MODEL_ROTATION_INDEX
-        _MODEL_ROTATION_INDEX = (_MODEL_ROTATION_INDEX + 1) % len(FAST_MODELS_POOL)
-    return FAST_MODELS_POOL[start_idx:] + FAST_MODELS_POOL[:start_idx]
+        _MODEL_ROTATION_INDEX = (_MODEL_ROTATION_INDEX + 1) % len(FAST_LITE_MODELS)
+    rotated_lite = FAST_LITE_MODELS[start_idx:] + FAST_LITE_MODELS[:start_idx]
+    return rotated_lite + FALLBACK_MODELS
 
 _query_embedding_cache: Dict[str, Any] = {}
 _query_embedding_cache_lock = threading.Lock()
@@ -215,9 +218,39 @@ if raw_gemini_model in ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flas
 else:
     GEMINI_MODEL = raw_gemini_model
 
+# Thread-safe TTL response cache for repeated identical standalone queries.
+# Invalidated automatically on document upload/toggle and HR knowledge updates.
+QUERY_CACHE_TTL_SECONDS = int(os.getenv("QUERY_CACHE_TTL_SECONDS", "3600"))
+QUERY_CACHE_MAX_SIZE = int(os.getenv("QUERY_CACHE_MAX_SIZE", "1000"))
+_query_response_cache: Dict[Tuple[str, str], Tuple[float, Dict[str, Any]]] = {}
+_query_response_cache_lock = threading.Lock()
+
 def clear_query_cache():
-    """No-op: Full live RAG pipeline executes on every request without response caching."""
-    pass
+    """Clears the cached query responses when policies or HR knowledge change."""
+    with _query_response_cache_lock:
+        _query_response_cache.clear()
+
+def _get_cached_query_response(user_id: str, question: str) -> Optional[Dict[str, Any]]:
+    key = (user_id, " ".join(question.strip().lower().split()))
+    now = time.time()
+    with _query_response_cache_lock:
+        entry = _query_response_cache.get(key)
+        if not entry:
+            return None
+        cached_at, payload = entry
+        if now - cached_at > QUERY_CACHE_TTL_SECONDS:
+            _query_response_cache.pop(key, None)
+            return None
+        return dict(payload)
+
+def _set_cached_query_response(user_id: str, question: str, payload: Dict[str, Any]):
+    key = (user_id, " ".join(question.strip().lower().split()))
+    with _query_response_cache_lock:
+        if len(_query_response_cache) >= QUERY_CACHE_MAX_SIZE:
+            # Evict oldest entry to keep memory bounded
+            oldest_key = min(_query_response_cache, key=lambda k: _query_response_cache[k][0])
+            _query_response_cache.pop(oldest_key, None)
+        _query_response_cache[key] = (time.time(), dict(payload))
 
 # Startup Background Pre-warming (Warms up SentenceTransformer, Policy Chunks, BM25 Index, and Knowledge Cache)
 threading.Thread(
@@ -794,18 +827,38 @@ async def upload_pdf(
 def is_followup_question(question: str) -> bool:
     """
     Checks if a question is genuinely anaphoric or elliptical (i.e. depends on prior conversation).
-    Returns True for short queries or queries lacking a standalone subject.
+    Returns True for short/vague queries or queries with unresolved pronouns lacking a subject.
     Returns False for complete, self-contained questions.
     """
     q_lower = question.lower().strip()
     words = re.findall(r"\b[a-z']+\b", q_lower)
     word_count = len(words)
 
-    # Very short queries (<= 5 words) almost always rely on context (e.g. "How many days?", "What about probation?")
-    if word_count <= 5:
+    # Very short queries (<= 4 words) almost always rely on prior context (e.g. "How many days?")
+    if word_count <= 4:
         return True
 
-    # Obvious follow-up openers at the beginning of the question
+    policy_keywords = {
+        "leave", "attendance", "reimbursement", "advance", "telecommuting", "telecommute",
+        "travel", "dress code", "notice period", "bereavement", "marriage", "paternity",
+        "maternity", "sick", "casual", "earned", "probation", "wi-fi", "wifi", "vpn",
+        "t-shirt", "t-shirts", "allowance", "bonus", "insurance", "policy", "resignation",
+        "resign", "working hours", "late arrival", "office", "holiday", "encashment",
+        "bandwidth", "broadband", "standing advance", "expense", "expenses", "trr",
+        "flight", "hotel", "birth", "wfh", "fwa", "pip", "carry forward", "internet",
+        "medical", "gratuity", "appraisal", "increment", "salary"
+    }
+    has_policy_subject = any(k in q_lower for k in policy_keywords)
+
+    # Pronouns/demonstratives that usually refer back to an earlier turn
+    has_anaphora = bool(re.search(r"\b(it|its|that|this|they|them|those|these)\b", q_lower))
+
+    # Self-contained questions with an explicit policy subject and no dangling anaphora
+    # (e.g. "How many days of Earned Leave do I get each year?") skip rewriting!
+    if has_policy_subject and not has_anaphora:
+        return False
+
+    # Obvious follow-up openers when the subject isn't already explicitly stated
     followup_openers = (
         "what about", "how about", "and what", "what if", "how many days",
         "what is the maximum", "can i do that", "is this allowed", "and for",
@@ -814,16 +867,6 @@ def is_followup_question(question: str) -> bool:
     if any(q_lower.startswith(op) for op in followup_openers):
         return True
 
-    # If the question has 7+ words and mentions explicit policy domains, it is self-contained!
-    policy_keywords = {
-        "leave", "attendance", "reimbursement", "advance", "telecommuting", "telecommute",
-        "travel", "dress code", "notice period", "bereavement", "marriage", "paternity",
-        "maternity", "sick", "casual", "earned", "probation", "wi-fi", "wifi", "vpn",
-        "t-shirt", "t-shirts", "allowance", "bonus", "insurance", "policy", "resignation",
-        "working hours", "late arrival", "office", "holiday", "encashment", "bandwidth",
-        "broadband", "standing advance", "expense", "expenses", "trr", "flight", "hotel", "birth"
-    }
-    has_policy_subject = any(k in q_lower for k in policy_keywords)
     if word_count >= 7 and has_policy_subject:
         return False
 
@@ -881,12 +924,20 @@ Rewritten Standalone Query:
 
     models_to_try = get_rotated_model_list()
     active_client = get_next_gemini_client()
+    rewrite_deadline = time.time() + 1.1  # Strict budget so rewrite never breaks sub-3s SLA
 
     for model_name in models_to_try:
+        remaining_ms = int((rewrite_deadline - time.time()) * 1000)
+        if remaining_ms < 350:
+            break
         try:
             rewrite_config = types.GenerateContentConfig(
                 max_output_tokens=60,
-                temperature=0.0
+                temperature=0.0,
+                http_options=types.HttpOptions(
+                    timeout=min(1000, remaining_ms),
+                    retry_options=types.HttpRetryOptions(attempts=1)
+                )
             )
             if "lite" not in model_name:
                 rewrite_config.thinking_config = types.ThinkingConfig(thinking_budget=0)
@@ -1143,7 +1194,13 @@ def build_extractive_fallback_answer(candidates: List[Dict[str, Any]], search_qu
 # GEMINI ANSWER GENERATION WITH MULTI-MODEL FAILOVER
 # ============================================================
 
-def generate_answer(question: str, search_query: str, context: str, user_id: str) -> Tuple[str, bool]:
+def generate_answer(
+    question: str,
+    search_query: str,
+    context: str,
+    user_id: str,
+    max_budget_sec: float = 2.4
+) -> Tuple[str, bool]:
     """Generates grounded answer using Gemini with Policy vs HR Knowledge hierarchy and multi-model failover. Returns (answer_text, success_boolean)."""
     user_history = get_user_history(user_id)
     history_text = ""
@@ -1201,12 +1258,20 @@ Answer:
 
     models_to_try = get_rotated_model_list()
     active_client = get_next_gemini_client()
+    llm_deadline = time.time() + max(0.8, max_budget_sec)
 
     for attempt, model_name in enumerate(models_to_try):
+        remaining_ms = int((llm_deadline - time.time()) * 1000)
+        if remaining_ms < 400:
+            break
         try:
             gen_config = types.GenerateContentConfig(
                 max_output_tokens=180,
-                temperature=0.1
+                temperature=0.1,
+                http_options=types.HttpOptions(
+                    timeout=min(1800, remaining_ms),
+                    retry_options=types.HttpRetryOptions(attempts=1)
+                )
             )
             if "lite" not in model_name:
                 gen_config.thinking_config = types.ThinkingConfig(thinking_budget=0)
@@ -1220,7 +1285,6 @@ Answer:
             if ans_text:
                 return ans_text, True
         except Exception as e:
-            err_str = str(e)
             print(f"Gemini answer error with {model_name} (attempt {attempt + 1}/{len(models_to_try)}):", e)
 
             # Instant zero-delay failover on quota exhaustion (429), server spikes (503), or deadlines (504)
@@ -1253,10 +1317,20 @@ def chat(
         }
 
     user_id = current_user["id"]
+    is_standalone = not is_followup_question(question)
+
+    # Fast cache hit for repeated identical standalone questions
+    if is_standalone:
+        cached = _get_cached_query_response(user_id, question)
+        if cached is not None:
+            append_user_history(user_id, question, cached["answer"])
+            t_total = time.time() - t_chat_start
+            print(f"[PERF] CACHE HIT | Total: {t_total:.3f}s | User: {current_user['username']} | Question: {question}")
+            return cached
 
     # Rewrite question using user's specific conversation history
     t_rw_0 = time.time()
-    search_query = rewrite_query(question, user_id=user_id)
+    search_query = question if is_standalone else rewrite_query(question, user_id=user_id)
     t_rewrite = time.time() - t_rw_0
 
     t_emb_0 = time.time()
@@ -1426,9 +1500,17 @@ def chat(
 
     full_context = "\n\n====================\n\n".join(context_sections)
 
-    # Call Gemini
+    # Call Gemini within remaining sub-3s request latency budget
     t_llm_0 = time.time()
-    answer, success = generate_answer(question, search_query, full_context, user_id=user_id)
+    elapsed_so_far = t_llm_0 - t_chat_start
+    remaining_budget = max(1.0, 2.6 - elapsed_so_far)
+    answer, success = generate_answer(
+        question,
+        search_query,
+        full_context,
+        user_id=user_id,
+        max_budget_sec=remaining_budget
+    )
     t_llm = time.time() - t_llm_0
     t_total = time.time() - t_chat_start
     print(f"[PERF] Total: {t_total:.2f}s | Rewrite: {t_rewrite:.2f}s | Embed: {t_embed:.2f}s | Retrieval: {t_retrieval:.2f}s | LLM: {t_llm:.2f}s")
@@ -1506,6 +1588,8 @@ def chat(
         "retrieved_context": full_context,
         "confidence_score": conf_score
     }
+    if is_standalone:
+        _set_cached_query_response(user_id, question, final_result)
     return final_result
 
 

@@ -144,7 +144,7 @@ gemini_clients = [
     genai.Client(
         api_key=key,
         http_options=types.HttpOptions(
-            timeout=2500,
+            timeout=10000,
             retry_options=types.HttpRetryOptions(attempts=1)
         )
     )
@@ -933,11 +933,7 @@ Rewritten Standalone Query:
         try:
             rewrite_config = types.GenerateContentConfig(
                 max_output_tokens=60,
-                temperature=0.0,
-                http_options=types.HttpOptions(
-                    timeout=min(1000, remaining_ms),
-                    retry_options=types.HttpRetryOptions(attempts=1)
-                )
+                temperature=0.0
             )
             if "lite" not in model_name:
                 rewrite_config.thinking_config = types.ThinkingConfig(thinking_budget=0)
@@ -1262,16 +1258,12 @@ Answer:
 
     for attempt, model_name in enumerate(models_to_try):
         remaining_ms = int((llm_deadline - time.time()) * 1000)
-        if remaining_ms < 400:
+        if attempt > 0 and remaining_ms < 400:
             break
         try:
             gen_config = types.GenerateContentConfig(
                 max_output_tokens=180,
-                temperature=0.1,
-                http_options=types.HttpOptions(
-                    timeout=min(1800, remaining_ms),
-                    retry_options=types.HttpRetryOptions(attempts=1)
-                )
+                temperature=0.1
             )
             if "lite" not in model_name:
                 gen_config.thinking_config = types.ThinkingConfig(thinking_budget=0)

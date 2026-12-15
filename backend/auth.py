@@ -229,6 +229,8 @@ def seed_default_users(db_path: str = USERS_DB_PATH):
 
     for user_info in default_users:
         existing = get_user_by_username(user_info["username"], db_path=db_path)
+        if not existing and user_info.get("employee_id"):
+            existing = get_user_by_employee_id(user_info["employee_id"], db_path=db_path)
         if not existing:
             create_user(
                 username=user_info["username"],
@@ -244,8 +246,8 @@ def seed_default_users(db_path: str = USERS_DB_PATH):
             with get_connection(sqlite_path=db_path) as conn:
                 cursor = conn.cursor()
                 cursor.execute(
-                    sql("UPDATE users SET hashed_password = ?, role = ?, employee_id = COALESCE(employee_id, ?), full_name = COALESCE(full_name, ?) WHERE LOWER(username) = LOWER(?)"),
-                    (hashed_pwd, user_info["role"], user_info.get("employee_id"), user_info.get("full_name"), user_info["username"].strip()),
+                    sql("UPDATE users SET hashed_password = ?, role = ?, employee_id = COALESCE(employee_id, ?), full_name = COALESCE(full_name, ?) WHERE id = ?"),
+                    (hashed_pwd, user_info["role"], user_info.get("employee_id"), user_info.get("full_name"), existing["id"]),
                 )
                 conn.commit()
 

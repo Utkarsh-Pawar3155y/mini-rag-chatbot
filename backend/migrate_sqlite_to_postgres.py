@@ -205,13 +205,13 @@ def main():
         existing_count = pg_cur.fetchone()[0]
         print(f"  Remote items (before): {existing_count}")
 
-        # Build INSERT ... ON CONFLICT DO NOTHING
+        # Build INSERT ... ON CONFLICT DO NOTHING (catches any unique constraint, e.g. id or username)
         col_names = ", ".join(columns)
         placeholders = ", ".join(["%s"] * len(columns))
         insert_sql = f"""
             INSERT INTO {table} ({col_names})
             VALUES ({placeholders})
-            ON CONFLICT ({conflict_col}) DO NOTHING
+            ON CONFLICT DO NOTHING
         """
 
         inserted = 0

@@ -3,7 +3,12 @@ import "./App.css";
 import uccLogo from "./assets/ucc-logo.jpg";
 import PdfHighlightViewer from "./PdfHighlightViewer";
 
-const API_BASE = "mini-rag-chatbot-production-38b351a3.up.railway.app";
+const RAW_API_BASE =
+  import.meta.env.VITE_API_BASE_URL ||
+  "https://mini-rag-chatbot-production-38b351a3.up.railway.app";
+const API_BASE = RAW_API_BASE.startsWith("http")
+  ? RAW_API_BASE.replace(/\/+$/, "")
+  : `https://${RAW_API_BASE.replace(/\/+$/, "")}`;
 
 // Error Boundary to prevent any white screen in production
 class ErrorBoundary extends Component {
